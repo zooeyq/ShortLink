@@ -1,0 +1,627 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ShortLink 短链接服务",
+    "version": "0.0.2",
+    "description": "创建、列表、启用/停用和访问跳转接口。全部日期统一为 yyyy-MM-dd HH:mm:ss，按服务器本地时间解释。创建响应包含数据库 id，可直接启用/停用。前端复制和操作反馈无需新增接口。"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "本地开发环境"
+    }
+  ],
+  "tags": [
+    {
+      "name": "短链接管理",
+      "description": "创建、查询及启用/停用短链接"
+    },
+    {
+      "name": "短链接跳转",
+      "description": "访问短码并重定向"
+    }
+  ],
+  "paths": {
+    "/api/links": {
+      "get": {
+        "tags": [
+          "短链接管理"
+        ],
+        "x-apifox-folder": "短链接管理",
+        "operationId": "listShortLinks",
+        "summary": "查看所有短链接",
+        "description": "返回全部短链接，包含停用及过期记录，按 id 倒序，无数据时 data 为 []，当前不分页。全部日期格式 yyyy-MM-dd HH:mm:ss，不含时区。可用服务地址 + /s/ + shortCode 拼接完整短链接。是否过期由 expiresAt 判断，不能只看 enabled。",
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkListResult"
+                },
+                "examples": {
+                  "withLinks": {
+                    "summary": "有记录",
+                    "value": {
+                      "code": 1,
+                      "msg": "success",
+                      "data": [
+                        {
+                          "id": 2,
+                          "shortCode": "aB3x9Qk",
+                          "originalUrl": "https://example.com",
+                          "enabled": true,
+                          "expiresAt": null,
+                          "createdAt": "2026-11-02 20:00:00",
+                          "updatedAt": "2026-11-02 20:00:00"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "无记录",
+                    "value": {
+                      "code": 1,
+                      "msg": "success",
+                      "data": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "短链接管理"
+        ],
+        "x-apifox-folder": "短链接管理",
+        "operationId": "createLink",
+        "summary": "创建短链接",
+        "description": "原网址仅支持有效的 HTTP/HTTPS URL。expiresAt 可省略或为 null，表示永久有效；非空时必须晚于服务器当前时间。 成功响应包含数据库 id，可直接用于启用/停用；同一原网址允许重复创建。短码唯一键冲突最多尝试 5 次。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLinkRequest"
+              },
+              "example": {
+                "originalUrl": "https://example.com",
+                "expiresAt": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateLinkResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": {
+                    "shortUrl": "http://localhost:8080/s/aB3x9Qk",
+                    "shortCode": "aB3x9Qk",
+                    "originalUrl": "https://example.com",
+                    "expiresAt": null,
+                    "id": 1
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体为空、JSON 或日期格式错误、参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "不支持的 Content-Type，请使用 application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/s/{shortCode}": {
+      "get": {
+        "tags": [
+          "短链接跳转"
+        ],
+        "x-apifox-folder": "短链接跳转",
+        "operationId": "redirect",
+        "summary": "访问短链接",
+        "description": "有效时返回 302，Location 为原网址，无 JSON 响应体。调试时关闭自动跟随重定向，以查看本接口的 302。 停用时返回 403；重新启用不会延长有效期，已过期链接仍返回 410；同时停用且过期时，先返回 403。",
+        "parameters": [
+          {
+            "name": "shortCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "aB3x9Qk",
+            "description": "区分大小写的短码"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "跳转到原网址，无响应体",
+            "headers": {
+              "Location": {
+                "description": "原网址",
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "链接停用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接已停用",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "短码不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "链接过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接已过期",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/links/{id}": {
+      "patch": {
+        "tags": [
+          "短链接管理"
+        ],
+        "x-apifox-folder": "短链接管理",
+        "operationId": "updateLinkStatus",
+        "summary": "启用或停用短链接",
+        "description": "按数据库 ID 修改 enabled。true 启用，false 停用，重复设置相同状态仍成功。事务内更新后查询并返回最新记录；仅修改启用状态，不修改原网址和过期时间。未过期链接重新启用后恢复 302，过期链接仍返回 410。id 必须为正整数，enabled 必填且不可为 null。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "创建响应或列表返回的数据库主键，不是短码。必须为正整数。",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLinkRequest"
+              },
+              "examples": {
+                "disable": {
+                  "summary": "停用",
+                  "value": {
+                    "enabled": false
+                  }
+                },
+                "enable": {
+                  "summary": "重新启用",
+                  "value": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新成功，返回数据库最新记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkResult"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "停用成功",
+                    "value": {
+                      "code": 1,
+                      "msg": "success",
+                      "data": {
+                        "id": 1,
+                        "shortCode": "aB3x9Qk",
+                        "originalUrl": "https://example.com",
+                        "enabled": false,
+                        "expiresAt": null,
+                        "createdAt": "2026-11-03 20:00:00",
+                        "updatedAt": "2026-11-03 20:01:00"
+                      }
+                    }
+                  },
+                  "enabled": {
+                    "summary": "启用成功",
+                    "value": {
+                      "code": 1,
+                      "msg": "success",
+                      "data": {
+                        "id": 1,
+                        "shortCode": "aB3x9Qk",
+                        "originalUrl": "https://example.com",
+                        "enabled": true,
+                        "expiresAt": null,
+                        "createdAt": "2026-11-03 20:00:00",
+                        "updatedAt": "2026-11-03 20:01:00"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id 非正整数、enabled 缺失或为 null、JSON 或参数类型错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请求参数不合法",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "指定 ID 的短链接不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求体必须为 application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请求无法处理，请检查路径、请求方式和 Content-Type",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateLinkRequest": {
+        "type": "object",
+        "required": [
+          "originalUrl"
+        ],
+        "properties": {
+          "originalUrl": {
+            "type": "string",
+            "format": "uri",
+            "minLength": 1,
+            "pattern": "^[hH][tT][tT][pP][sS]?://.*",
+            "description": "有效的 HTTP/HTTPS 原网址，不能为空或全为空白"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/FormattedLocalTime"
+          }
+        }
+      },
+      "FormattedLocalTime": {
+        "type": "string",
+        "nullable": true,
+        "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+        "description": "yyyy-MM-dd HH:mm:ss，无时区，以服务器本地时间解释。null 表示永久有效。创建时必须晚于当前时间。",
+        "example": "2027-01-01 00:00:00"
+      },
+      "ShortLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "userId",
+          "shortCode",
+          "originalUrl",
+          "enabled",
+          "expiresAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "数据库主键"
+          },
+          "shortCode": {
+            "type": "string",
+            "description": "短码，可拼接 /s/{shortCode} 访问"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "创建人ID，对应用户主键，不能为空；开发阶段关联Guts用户"
+          },
+          "originalUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "原网址"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "是否启用；启用状态不代表尚未过期"
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "本地日期时间，无时区；null 表示永久有效；格式 yyyy-MM-dd HH:mm:ss",
+            "example": "2027-01-01 00:00:00",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "创建时间，无时区；格式 yyyy-MM-dd HH:mm:ss",
+            "example": "2026-11-02 20:00:00",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "更新时间，无时区；格式 yyyy-MM-dd HH:mm:ss",
+            "example": "2026-11-02 20:00:00",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+          }
+        }
+      },
+      "CreateLinkResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "shortUrl",
+          "shortCode",
+          "originalUrl",
+          "expiresAt"
+        ],
+        "properties": {
+          "shortUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "shortCode": {
+            "type": "string",
+            "pattern": "^[0-9a-zA-Z]{7}$"
+          },
+          "originalUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/FormattedLocalTime"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "数据库主键，用于启用/停用",
+            "minimum": 1
+          }
+        }
+      },
+      "LinkListResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortLink"
+            }
+          }
+        }
+      },
+      "CreateLinkResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CreateLinkResponse"
+          }
+        }
+      },
+      "ErrorResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "msg": {
+            "type": "string",
+            "description": "错误信息"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "description": "错误时为 null",
+            "example": null
+          }
+        }
+      },
+      "UpdateLinkRequest": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "nullable": false,
+            "description": "true 重新启用，false 停用。必须传入布尔值，不能省略或为 null。"
+          }
+        }
+      },
+      "LinkResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ShortLink"
+          }
+        }
+      }
+    },
+    "responses": {
+      "InternalError": {
+        "description": "数据库故障或其他服务器内部异常",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResult"
+            }
+          }
+        }
+      }
+    }
+  }
+}

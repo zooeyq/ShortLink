@@ -1,4 +1,4 @@
-package com.njust.shortlink.pojo;
+package com.njust.shortlink.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.Future;

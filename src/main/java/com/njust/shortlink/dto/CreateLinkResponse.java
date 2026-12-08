@@ -1,4 +1,4 @@
-package com.njust.shortlink.pojo;
+package com.njust.shortlink.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
  */
 @Data
 public class CreateLinkResponse {
+    private Long id; // 数据库主键，用于后续启用/停用
     private String shortUrl;    // 短链接地址
     private String shortCode;   // 短码
     private String originalUrl; // 原始网址

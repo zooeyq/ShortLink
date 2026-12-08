@@ -4,14 +4,33 @@
 <mapper namespace="com.njust.shortlink.mapper.LinkMapper">
     <insert id="insert" parameterType="com.njust.shortlink.pojo.ShortLink"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO short_link (short_code, original_url, enabled, expires_at)
-        VALUES (#{shortCode}, #{originalUrl}, #{enabled}, #{expiresAt})
+        INSERT INTO short_link (user_id, short_code, original_url, enabled, expires_at)
+        VALUES (#{userId}, #{shortCode}, #{originalUrl}, #{enabled}, #{expiresAt})
     </insert>
 
     <select id="selectByShortCode" resultType="com.njust.shortlink.pojo.ShortLink">
-        SELECT id, short_code, original_url, enabled, expires_at
+        SELECT id, user_id, short_code, original_url, enabled, expires_at
         FROM short_link
         WHERE short_code = #{shortCode}
     </select>
 
+    <select id="selectAll" resultType="com.njust.shortlink.pojo.ShortLink">
+        SELECT id, user_id, short_code, original_url, enabled, expires_at,
+               created_at, updated_at
+        FROM short_link
+        ORDER BY id DESC
+    </select>
+
+    <select id="selectById" resultType="com.njust.shortlink.pojo.ShortLink">
+        SELECT id, user_id, short_code, original_url, enabled, expires_at,
+               created_at, updated_at
+        FROM short_link
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateEnabled">
+        UPDATE short_link
+        SET enabled = #{enabled}
+        WHERE id = #{id}
+    </update>
 </mapper>

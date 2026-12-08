@@ -20,6 +20,16 @@ class RedirectTests {
     private MockMvc mvc(ShortLink link) {
         LinkMapper mapper = new LinkMapper() {
             @Override
+            public ShortLink selectById(Long id) {
+                throw new UnsupportedOperationException("Not expected");
+            }
+
+            @Override
+            public int updateEnabled(Long id, boolean enabled) {
+                throw new UnsupportedOperationException("Not expected");
+            }
+
+            @Override
             public int insert(ShortLink value) {
                 throw new UnsupportedOperationException("Redirect must not insert records");
             }
@@ -28,6 +38,11 @@ class RedirectTests {
             public ShortLink selectByShortCode(String code) {
                 assertEquals("aB3x9Qk", code);
                 return link;
+            }
+
+            @Override
+            public java.util.List<ShortLink> selectAll() {
+                throw new UnsupportedOperationException("Redirect must not list records");
             }
         };
         LinkServiceImpl service = new LinkServiceImpl();

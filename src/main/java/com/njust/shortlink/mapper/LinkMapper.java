@@ -4,8 +4,17 @@ import com.njust.shortlink.pojo.ShortLink;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 @Mapper
 public interface LinkMapper {
     int insert(ShortLink shortLink);
+
     ShortLink selectByShortCode(@Param("shortCode") String shortCode);
+
+    List<ShortLink> selectAll();
+
+    ShortLink selectById(@Param("id") Long id);
+
+    int updateEnabled(@Param("id") Long id, @Param("enabled") boolean enabled);
 }
