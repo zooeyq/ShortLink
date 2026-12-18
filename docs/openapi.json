@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "ShortLink 短链接服务",
-    "version": "0.0.2",
-    "description": "创建、列表、启用/停用和访问跳转接口。全部日期统一为 yyyy-MM-dd HH:mm:ss，按服务器本地时间解释。创建响应包含数据库 id，可直接启用/停用。前端复制和操作反馈无需新增接口。"
+    "version": "0.0.3",
+    "description": "短链接认证、创建、列表、启用/停用和访问跳转接口。全部日期统一为 yyyy-MM-dd HH:mm:ss，按服务器本地时间解释。短链接归属当前登录用户，列表和状态修改按用户隔离；`/api/links` 均需登录会话，`/s/{shortCode}` 为公开跳转接口。"
   },
   "servers": [
     {
@@ -13,86 +13,255 @@
   ],
   "tags": [
     {
+      "name": "用户认证",
+      "description": "登录、获取当前登录用户与退出登录"
+    },
+    {
       "name": "短链接管理",
-      "description": "创建、查询及启用/停用短链接"
+      "description": "创建、查询及启用/停用当前用户的短链接"
     },
     {
       "name": "短链接跳转",
-      "description": "访问短码并重定向"
+      "description": "公开访问短码并重定向"
     }
   ],
   "paths": {
-    "/api/links": {
-      "get": {
+    "/api/auth/login": {
+      "post": {
         "tags": [
-          "短链接管理"
+          "用户认证"
         ],
-        "x-apifox-folder": "短链接管理",
-        "operationId": "listShortLinks",
-        "summary": "查看所有短链接",
-        "description": "返回全部短链接，包含停用及过期记录，按 id 倒序，无数据时 data 为 []，当前不分页。全部日期格式 yyyy-MM-dd HH:mm:ss，不含时区。可用服务地址 + /s/ + shortCode 拼接完整短链接。是否过期由 expiresAt 判断，不能只看 enabled。",
+        "operationId": "login",
+        "summary": "用户登录",
+        "description": "登录成功后创建服务端会话（Session），并通过响应头 `Set-Cookie` 下发 JSESSIONID Cookie；会话空闲 30 分钟后失效，重新登录会先使旧会话失效。用户不存在、密码错误、账号已停用统一返回 401 `用户名或密码错误`。测试账号（仅本地/测试库）：`testuser` / `Test@2026!Init`。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "查询成功",
+            "description": "登录成功，响应头 Set-Cookie 下发 JSESSIONID 会话 Cookie",
+            "headers": {
+              "Set-Cookie": {
+                "description": "会话 Cookie（JSESSIONID）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LinkListResult"
+                  "$ref": "#/components/schemas/LoginResult"
                 },
-                "examples": {
-                  "withLinks": {
-                    "summary": "有记录",
-                    "value": {
-                      "code": 1,
-                      "msg": "success",
-                      "data": [
-                        {
-                          "id": 2,
-                          "shortCode": "aB3x9Qk",
-                          "originalUrl": "https://example.com",
-                          "enabled": true,
-                          "expiresAt": null,
-                          "createdAt": "2026-11-02 20:00:00",
-                          "updatedAt": "2026-11-02 20:00:00"
-                        }
-                      ]
-                    }
-                  },
-                  "empty": {
-                    "summary": "无记录",
-                    "value": {
-                      "code": 1,
-                      "msg": "success",
-                      "data": []
-                    }
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": {
+                    "id": "1",
+                    "username": "testuser",
+                    "nickname": "测试用户"
                   }
                 }
               }
             }
           },
+          "400": {
+            "description": "参数校验失败或 JSON 格式错误：用户名为空/超过 64 字符、密码为空/超过 256 字符等",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "用户名不能为空",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "用户名或密码错误（含用户不存在、账号已停用，统一错误文案）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "用户名或密码错误",
+                  "data": null
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "不支持的 Content-Type，请使用 application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请求无法处理，请检查路径、请求方式和 Content-Type",
+                  "data": null
+                }
+              }
+            }
+          },
           "500": {
-            "$ref": "#/components/responses/InternalError"
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
           }
         }
-      },
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": [
+          "用户认证"
+        ],
+        "operationId": "getCurrentUser",
+        "summary": "获取当前登录用户",
+        "description": "需登录。从当前 HTTP Session 读取登录用户并重新查询数据库校验：用户不存在、ID 不一致或账号已停用会使会话失效并返回 401 `登录状态已失效`；没有会话或会话中无登录用户返回 401 `请先登录`。",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "返回当前登录用户信息",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": {
+                    "id": "1",
+                    "username": "testuser",
+                    "nickname": "测试用户"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或登录状态已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "用户认证"
+        ],
+        "operationId": "logout",
+        "summary": "退出登录",
+        "description": "使当前 HTTP Session 失效，幂等操作：未登录或会话已失效时也返回成功，data 为 null。会话失效后，所有需要登录的 `/api/links` 接口将返回 401。",
+        "responses": {
+          "200": {
+            "description": "退出成功，data 固定为 null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/links": {
       "post": {
         "tags": [
           "短链接管理"
         ],
-        "x-apifox-folder": "短链接管理",
         "operationId": "createLink",
         "summary": "创建短链接",
-        "description": "原网址仅支持有效的 HTTP/HTTPS URL。expiresAt 可省略或为 null，表示永久有效；非空时必须晚于服务器当前时间。 成功响应包含数据库 id，可直接用于启用/停用；同一原网址允许重复创建。短码唯一键冲突最多尝试 5 次。",
+        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 短链接归属当前登录用户，创建人由服务端会话决定，请求体不接收 userId。原网址仅支持有效的 HTTP/HTTPS URL；expiresAt 可省略或为 null，表示永久有效，非空时必须晚于当前时间。同一原网址允许重复创建；短码唯一键冲突最多尝试 5 次。",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateLinkRequest"
-              },
-              "example": {
-                "originalUrl": "https://example.com",
-                "expiresAt": null
               }
             }
           }
@@ -109,11 +278,11 @@
                   "code": 1,
                   "msg": "success",
                   "data": {
+                    "id": 1,
                     "shortUrl": "http://localhost:8080/s/aB3x9Qk",
                     "shortCode": "aB3x9Qk",
                     "originalUrl": "https://example.com",
-                    "expiresAt": null,
-                    "id": 1
+                    "expiresAt": null
                   }
                 }
               }
@@ -125,6 +294,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "原网址不能为空",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
                 }
               }
             }
@@ -135,12 +324,240 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请求无法处理，请检查路径、请求方式和 Content-Type",
+                  "data": null
                 }
               }
             }
           },
           "500": {
-            "$ref": "#/components/responses/InternalError"
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "短链接管理"
+        ],
+        "operationId": "listShortLinks",
+        "summary": "查看当前用户的短链接",
+        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 仅返回当前登录用户的全部短链接，包含停用及过期记录，按 id 倒序，无数据时 data 为 []，当前不分页。不同用户的短链接彼此不可见。是否过期由 expiresAt 判断，不能只看 enabled。",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkListResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": [
+                    {
+                      "id": 2,
+                      "userId": 1,
+                      "shortCode": "aB3x9Qk",
+                      "originalUrl": "https://example.com",
+                      "enabled": true,
+                      "expiresAt": null,
+                      "createdAt": "2026-11-02 20:00:00",
+                      "updatedAt": "2026-11-02 20:00:00"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/links/{id}": {
+      "patch": {
+        "tags": [
+          "短链接管理"
+        ],
+        "operationId": "updateLinkStatus",
+        "summary": "启用或停用短链接",
+        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 只能修改当前登录用户自己的短链接；记录不存在或不属于当前用户均返回 404 `短链接不存在`。按数据库 ID 修改 enabled，重复设置相同状态仍成功；仅修改启用状态，不修改原网址和过期时间。未过期链接重新启用后恢复 302，过期链接仍返回 410。",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "创建响应或列表返回的数据库主键，不是短码；必须为正整数",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新成功，返回数据库最新记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": {
+                    "id": 1,
+                    "userId": 1,
+                    "shortCode": "aB3x9Qk",
+                    "originalUrl": "https://example.com",
+                    "enabled": false,
+                    "expiresAt": null,
+                    "createdAt": "2026-11-03 20:00:00",
+                    "updatedAt": "2026-11-03 20:01:00"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id 非正整数、enabled 缺失或为 null、JSON 或参数类型错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请求参数不合法",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "指定 ID 的短链接不存在或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求体必须为 application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请求无法处理，请检查路径、请求方式和 Content-Type",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
           }
         }
       }
@@ -150,20 +567,20 @@
         "tags": [
           "短链接跳转"
         ],
-        "x-apifox-folder": "短链接跳转",
         "operationId": "redirect",
         "summary": "访问短链接",
-        "description": "有效时返回 302，Location 为原网址，无 JSON 响应体。调试时关闭自动跟随重定向，以查看本接口的 302。 停用时返回 403；重新启用不会延长有效期，已过期链接仍返回 410；同时停用且过期时，先返回 403。",
+        "description": "公开接口，无需登录，不受登录会话影响。有效时返回 302，Location 为原网址，无 JSON 响应体；调试时请关闭自动跟随重定向。停用时返回 403；重新启用不会延长有效期，已过期链接返回 410；同时停用且过期时先返回 403。",
         "parameters": [
           {
             "name": "shortCode",
             "in": "path",
             "required": true,
+            "description": "区分大小写的短码",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[0-9a-zA-Z]{7}$"
             },
-            "example": "aB3x9Qk",
-            "description": "区分大小写的短码"
+            "example": "aB3x9Qk"
           }
         ],
         "responses": {
@@ -172,12 +589,15 @@
             "headers": {
               "Location": {
                 "description": "原网址",
+                "required": true,
                 "schema": {
                   "type": "string",
                   "format": "uri"
                 }
               },
               "Cache-Control": {
+                "description": "禁止缓存",
+                "required": true,
                 "schema": {
                   "type": "string",
                   "enum": [
@@ -233,105 +653,7 @@
             }
           },
           "500": {
-            "$ref": "#/components/responses/InternalError"
-          }
-        }
-      }
-    },
-    "/api/links/{id}": {
-      "patch": {
-        "tags": [
-          "短链接管理"
-        ],
-        "x-apifox-folder": "短链接管理",
-        "operationId": "updateLinkStatus",
-        "summary": "启用或停用短链接",
-        "description": "按数据库 ID 修改 enabled。true 启用，false 停用，重复设置相同状态仍成功。事务内更新后查询并返回最新记录；仅修改启用状态，不修改原网址和过期时间。未过期链接重新启用后恢复 302，过期链接仍返回 410。id 必须为正整数，enabled 必填且不可为 null。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "创建响应或列表返回的数据库主键，不是短码。必须为正整数。",
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "minimum": 1
-            },
-            "example": 1
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateLinkRequest"
-              },
-              "examples": {
-                "disable": {
-                  "summary": "停用",
-                  "value": {
-                    "enabled": false
-                  }
-                },
-                "enable": {
-                  "summary": "重新启用",
-                  "value": {
-                    "enabled": true
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "更新成功，返回数据库最新记录",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkResult"
-                },
-                "examples": {
-                  "disabled": {
-                    "summary": "停用成功",
-                    "value": {
-                      "code": 1,
-                      "msg": "success",
-                      "data": {
-                        "id": 1,
-                        "shortCode": "aB3x9Qk",
-                        "originalUrl": "https://example.com",
-                        "enabled": false,
-                        "expiresAt": null,
-                        "createdAt": "2026-11-03 20:00:00",
-                        "updatedAt": "2026-11-03 20:01:00"
-                      }
-                    }
-                  },
-                  "enabled": {
-                    "summary": "启用成功",
-                    "value": {
-                      "code": 1,
-                      "msg": "success",
-                      "data": {
-                        "id": 1,
-                        "shortCode": "aB3x9Qk",
-                        "originalUrl": "https://example.com",
-                        "enabled": true,
-                        "expiresAt": null,
-                        "createdAt": "2026-11-03 20:00:00",
-                        "updatedAt": "2026-11-03 20:01:00"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "id 非正整数、enabled 缺失或为 null、JSON 或参数类型错误",
+            "description": "数据库故障或其他服务器内部异常",
             "content": {
               "application/json": {
                 "schema": {
@@ -339,51 +661,147 @@
                 },
                 "example": {
                   "code": 0,
-                  "msg": "请求参数不合法",
+                  "msg": "服务器内部错误，请稍后重试",
                   "data": null
                 }
               }
             }
-          },
-          "404": {
-            "description": "指定 ID 的短链接不存在",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResult"
-                },
-                "example": {
-                  "code": 0,
-                  "msg": "短链接不存在",
-                  "data": null
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "请求体必须为 application/json",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResult"
-                },
-                "example": {
-                  "code": 0,
-                  "msg": "请求无法处理，请检查路径、请求方式和 Content-Type",
-                  "data": null
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
           }
         }
       }
     }
   },
   "components": {
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "JSESSIONID",
+        "description": "登录成功后通过 Set-Cookie 下发的会话 Cookie；会话空闲 30 分钟后失效。"
+      }
+    },
     "schemas": {
+      "ErrorResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ],
+            "description": "0 表示失败"
+          },
+          "msg": {
+            "type": "string",
+            "description": "错误说明"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "description": "失败时为 null",
+            "example": null
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "用户名，必填；去除首尾空白后查询，最长 64 个字符"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "密码，必填，最长 256 个字符"
+          }
+        }
+      },
+      "LoginUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "nickname"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "用户 ID，字符串形式返回",
+            "example": "1"
+          },
+          "username": {
+            "type": "string",
+            "example": "testuser"
+          },
+          "nickname": {
+            "type": "string",
+            "example": "测试用户"
+          }
+        }
+      },
+      "LoginResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LoginUser"
+          }
+        }
+      },
+      "LogoutResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "description": "固定为 null"
+          }
+        }
+      },
       "CreateLinkRequest": {
         "type": "object",
         "required": [
@@ -395,19 +813,62 @@
             "format": "uri",
             "minLength": 1,
             "pattern": "^[hH][tT][tT][pP][sS]?://.*",
-            "description": "有效的 HTTP/HTTPS 原网址，不能为空或全为空白"
+            "description": "有效的 HTTP/HTTPS 原网址，不能为空或全为空白；只支持 http 或 https 网址"
           },
           "expiresAt": {
-            "$ref": "#/components/schemas/FormattedLocalTime"
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+            "description": "yyyy-MM-dd HH:mm:ss，无时区，以服务器本地时间解释；null 或省略表示永久有效；非空时必须晚于当前时间",
+            "example": "2027-01-01 00:00:00"
+          }
+        }
+      },
+      "CreateLinkResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "shortUrl",
+          "shortCode",
+          "originalUrl",
+          "expiresAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "数据库主键，用于启用/停用"
+          },
+          "shortUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "完整短链接地址"
+          },
+          "shortCode": {
+            "type": "string",
+            "pattern": "^[0-9a-zA-Z]{7}$",
+            "description": "短码，区分大小写"
+          },
+          "originalUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "原网址"
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+            "description": "yyyy-MM-dd HH:mm:ss，无时区；null 表示永久有效",
+            "example": "2027-01-01 00:00:00"
           }
         }
       },
       "FormattedLocalTime": {
         "type": "string",
-        "nullable": true,
         "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
-        "description": "yyyy-MM-dd HH:mm:ss，无时区，以服务器本地时间解释。null 表示永久有效。创建时必须晚于当前时间。",
-        "example": "2027-01-01 00:00:00"
+        "description": "yyyy-MM-dd HH:mm:ss，无时区，按服务器本地时间解释",
+        "example": "2026-11-02 20:00:00"
       },
       "ShortLink": {
         "type": "object",
@@ -425,16 +886,20 @@
           "id": {
             "type": "integer",
             "format": "int64",
-            "description": "数据库主键"
-          },
-          "shortCode": {
-            "type": "string",
-            "description": "短码，可拼接 /s/{shortCode} 访问"
+            "minimum": 1,
+            "description": "数据库自增主键"
           },
           "userId": {
             "type": "integer",
             "format": "int64",
-            "description": "创建人ID，对应用户主键，不能为空；开发阶段关联Guts用户"
+            "minimum": 1,
+            "description": "所属用户 ID（创建短链接的登录用户）",
+            "example": 1
+          },
+          "shortCode": {
+            "type": "string",
+            "pattern": "^[0-9a-zA-Z]{7}$",
+            "description": "短码，区分大小写；当前生成长度为 7，可拼接 /s/{shortCode} 访问"
           },
           "originalUrl": {
             "type": "string",
@@ -448,80 +913,21 @@
           "expiresAt": {
             "type": "string",
             "nullable": true,
-            "description": "本地日期时间，无时区；null 表示永久有效；格式 yyyy-MM-dd HH:mm:ss",
-            "example": "2027-01-01 00:00:00",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+            "description": "yyyy-MM-dd HH:mm:ss，无时区，以服务器本地时间解释；null 表示永久有效",
+            "example": "2027-01-01 00:00:00"
           },
           "createdAt": {
             "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
             "description": "创建时间，无时区；格式 yyyy-MM-dd HH:mm:ss",
-            "example": "2026-11-02 20:00:00",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+            "example": "2026-11-02 20:00:00"
           },
           "updatedAt": {
             "type": "string",
-            "description": "更新时间，无时区；格式 yyyy-MM-dd HH:mm:ss",
-            "example": "2026-11-02 20:00:00",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
-          }
-        }
-      },
-      "CreateLinkResponse": {
-        "type": "object",
-        "required": [
-          "id",
-          "shortUrl",
-          "shortCode",
-          "originalUrl",
-          "expiresAt"
-        ],
-        "properties": {
-          "shortUrl": {
-            "type": "string",
-            "format": "uri"
-          },
-          "shortCode": {
-            "type": "string",
-            "pattern": "^[0-9a-zA-Z]{7}$"
-          },
-          "originalUrl": {
-            "type": "string",
-            "format": "uri"
-          },
-          "expiresAt": {
-            "$ref": "#/components/schemas/FormattedLocalTime"
-          },
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "description": "数据库主键，用于启用/停用",
-            "minimum": 1
-          }
-        }
-      },
-      "LinkListResult": {
-        "type": "object",
-        "required": [
-          "code",
-          "msg",
-          "data"
-        ],
-        "properties": {
-          "code": {
-            "type": "integer",
-            "enum": [
-              1
-            ]
-          },
-          "msg": {
-            "type": "string",
-            "example": "success"
-          },
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ShortLink"
-            }
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+            "description": "最后修改时间，无时区；格式 yyyy-MM-dd HH:mm:ss",
+            "example": "2026-11-02 20:00:00"
           }
         }
       },
@@ -537,7 +943,8 @@
             "type": "integer",
             "enum": [
               1
-            ]
+            ],
+            "description": "1 表示成功"
           },
           "msg": {
             "type": "string",
@@ -548,7 +955,7 @@
           }
         }
       },
-      "ErrorResult": {
+      "LinkListResult": {
         "type": "object",
         "required": [
           "code",
@@ -559,31 +966,19 @@
           "code": {
             "type": "integer",
             "enum": [
-              0
-            ]
+              1
+            ],
+            "description": "1 表示成功"
           },
           "msg": {
             "type": "string",
-            "description": "错误信息"
+            "example": "success"
           },
           "data": {
-            "type": "object",
-            "nullable": true,
-            "description": "错误时为 null",
-            "example": null
-          }
-        }
-      },
-      "UpdateLinkRequest": {
-        "type": "object",
-        "required": [
-          "enabled"
-        ],
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "nullable": false,
-            "description": "true 重新启用，false 停用。必须传入布尔值，不能省略或为 null。"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortLink"
+            }
           }
         }
       },
@@ -599,7 +994,8 @@
             "type": "integer",
             "enum": [
               1
-            ]
+            ],
+            "description": "1 表示成功"
           },
           "msg": {
             "type": "string",
@@ -609,16 +1005,16 @@
             "$ref": "#/components/schemas/ShortLink"
           }
         }
-      }
-    },
-    "responses": {
-      "InternalError": {
-        "description": "数据库故障或其他服务器内部异常",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/ErrorResult"
-            }
+      },
+      "UpdateLinkRequest": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "true 重新启用，false 停用；必填且不可为 null"
           }
         }
       }
