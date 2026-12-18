@@ -50,6 +50,14 @@ SELECT 'Guts',
        'Guts', 0
 WHERE NOT EXISTS (SELECT 1 FROM app_user WHERE username = 'Guts');
 
+-- 本地测试账号：testuser，初始密码 Test@2026!Init，昵称 测试用户，状态正常。
+-- 测试和手工联调统一使用该账号，避免占用开发账号 Guts。
+INSERT INTO app_user (username, password_hash, nickname, status)
+SELECT 'testuser',
+       'pbkdf2_sha256$600000$U2hvcnRMaW5rVGVzdDAxIQ==$hSJSUSJASsumHMPxpMdqmrdKIpTC6SxY0s/7QVrEYwo=',
+       '测试用户', 0
+WHERE NOT EXISTS (SELECT 1 FROM app_user WHERE username = 'testuser');
+
 -- 兼容已有数据库：先补可空字段，回填旧数据后收紧为非空。
 SET @add_user_id_sql = IF(
     (SELECT COUNT(*) FROM information_schema.COLUMNS

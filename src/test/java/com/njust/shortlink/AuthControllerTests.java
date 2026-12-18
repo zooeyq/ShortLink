@@ -4,7 +4,6 @@ import com.njust.shortlink.controller.AuthController;
 import com.njust.shortlink.exception.GlobalExceptionHandler;
 import com.njust.shortlink.mapper.UserMapper;
 import com.njust.shortlink.pojo.User;
-import com.njust.shortlink.utils.PasswordUtil;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
@@ -23,23 +22,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class AuthControllerTests {
 
-    private User guts(int status) {
+    private User testUser(int status) {
         User user = new User();
-        user.setId(1L);
-        user.setUsername("Guts");
-        user.setPasswordHash(PasswordUtil.hashPassword("secret"));
-        user.setNickname("Guts");
+        user.setId(TestAccount.ID);
+        user.setUsername(TestAccount.USERNAME);
+        user.setPasswordHash(TestAccount.PASSWORD_HASH);
+        user.setNickname(TestAccount.NICKNAME);
         user.setStatus(status);
         return user;
     }
 
     private UserMapper mapper(User user) {
         return new UserMapper() {
-            @Override
-            public Long selectActiveIdByUsername(String username) {
-                return user != null && user.getStatus() == 0 ? user.getId() : null;
-            }
-
             @Override
             public User selectForLogin(String username) {
                 return user != null && user.getUsername().equals(username) ? user : null;
@@ -61,14 +55,15 @@ class AuthControllerTests {
 
     @Test
     void loginReturnsStringIdAndCreatesSession() throws Exception {
-        MockMvc mockMvc = mvc(guts(0));
+        MockMvc mockMvc = mvc(testUser(0));
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\" Guts \",\"password\":\"secret\"}"))
+                        .content("{\"username\":\" " + TestAccount.USERNAME + " \",\"password\":\""
+                                + TestAccount.PASSWORD + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1))
-                .andExpect(jsonPath("$.data.id").value("1"))
-                .andExpect(jsonPath("$.data.username").value("Guts"))
+                .andExpect(jsonPath("$.data.id").value(String.valueOf(TestAccount.ID)))
+                .andExpect(jsonPath("$.data.username").value(TestAccount.USERNAME))
                 .andExpect(jsonPath("$.data.passwordHash").doesNotExist())
                 .andReturn();
 
@@ -80,10 +75,10 @@ class AuthControllerTests {
 
     @Test
     void wrongPasswordAndUnknownUserShareTheSameMessage() throws Exception {
-        MockMvc mockMvc = mvc(guts(0));
+        MockMvc mockMvc = mvc(testUser(0));
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"Guts\",\"password\":\"wrong\"}"))
+                        .content("{\"username\":\"" + TestAccount.USERNAME + "\",\"password\":\"wrong\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.msg").value("用户名或密码错误"));
@@ -97,16 +92,17 @@ class AuthControllerTests {
 
     @Test
     void disabledUserCannotLogin() throws Exception {
-        mvc(guts(1)).perform(post("/api/auth/login")
+        mvc(testUser(1)).perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"Guts\",\"password\":\"secret\"}"))
+                        .content("{\"username\":\"" + TestAccount.USERNAME + "\",\"password\":\""
+                                + TestAccount.PASSWORD + "\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.msg").value("用户名或密码错误"));
     }
 
     @Test
     void blankUsernameIsRejectedWith400() throws Exception {
-        mvc(guts(0)).perform(post("/api/auth/login")
+        mvc(testUser(0)).perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"   \",\"password\":\"secret\"}"))
                 .andExpect(status().isBadRequest())
@@ -116,25 +112,27 @@ class AuthControllerTests {
 
     @Test
     void meRequiresSessionAndReturnsCurrentUser() throws Exception {
-        MockMvc mockMvc = mvc(guts(0));
+        MockMvc mockMvc = mvc(testUser(0));
         mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.msg").value("请先登录"));
 
-        MvcResult login = login(mockMvc, "{\"username\":\"Guts\",\"password\":\"secret\"}");
+        MvcResult login = login(mockMvc, "{\"username\":\"" + TestAccount.USERNAME + "\",\"password\":\""
+                + TestAccount.PASSWORD + "\"}");
         MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
 
         mockMvc.perform(get("/api/auth/me").session(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1))
-                .andExpect(jsonPath("$.data.id").value("1"))
-                .andExpect(jsonPath("$.data.nickname").value("Guts"));
+                .andExpect(jsonPath("$.data.id").value(String.valueOf(TestAccount.ID)))
+                .andExpect(jsonPath("$.data.nickname").value(TestAccount.NICKNAME));
     }
 
     @Test
     void logoutInvalidatesSession() throws Exception {
-        MockMvc mockMvc = mvc(guts(0));
-        MvcResult login = login(mockMvc, "{\"username\":\"Guts\",\"password\":\"secret\"}");
+        MockMvc mockMvc = mvc(testUser(0));
+        MvcResult login = login(mockMvc, "{\"username\":\"" + TestAccount.USERNAME + "\",\"password\":\""
+                + TestAccount.PASSWORD + "\"}");
         MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
 
         mockMvc.perform(post("/api/auth/logout").session(session))

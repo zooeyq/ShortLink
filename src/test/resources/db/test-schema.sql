@@ -20,5 +20,7 @@ CREATE TABLE IF NOT EXISTS app_user (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 INSERT INTO app_user (id, username, password_hash, nickname, status)
-SELECT 1, 'Guts', 'test-only-hash', 'Guts', 0
-WHERE NOT EXISTS (SELECT 1 FROM app_user WHERE username = 'Guts');
+SELECT 1, 'testuser',
+       'pbkdf2_sha256$600000$U2hvcnRMaW5rVGVzdDAxIQ==$hSJSUSJASsumHMPxpMdqmrdKIpTC6SxY0s/7QVrEYwo=',
+       '测试用户', 0
+WHERE NOT EXISTS (SELECT 1 FROM app_user WHERE username = 'testuser');

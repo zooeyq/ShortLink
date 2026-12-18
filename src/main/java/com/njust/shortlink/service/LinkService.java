@@ -8,7 +8,7 @@ import com.njust.shortlink.dto.UpdateLinkRequest;
 import java.util.List;
 
 public interface LinkService {
-    CreateLinkResponse createLink(CreateLinkRequest request);
+    CreateLinkResponse createLink(CreateLinkRequest request, Long userId);
 
     ShortLink getShortLinkByShortCode(String shortCode);
 

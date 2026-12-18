@@ -2,6 +2,7 @@ package com.njust.shortlink;
 
 import com.njust.shortlink.controller.LinkController;
 import com.njust.shortlink.controller.RedirectController;
+import com.njust.shortlink.controller.AuthController;
 import com.njust.shortlink.exception.GlobalExceptionHandler;
 import com.njust.shortlink.mapper.LinkMapper;
 import com.njust.shortlink.pojo.ShortLink;
@@ -45,10 +46,11 @@ class LinkLifecycleTests {
     @Test
     void createListDisableEnableAndRedirectUsingRealMapper() throws Exception {
         mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
                         .content("{\"originalUrl\":\"https://example.com\",\"expiresAt\":\"2099-01-01 00:00:00\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").isNumber());
         var link = service.listShortLinks().get(0);
-        assertEquals(1L, link.getUserId());
+        assertEquals(TestAccount.ID, link.getUserId());
         mvc.perform(get("/api/links"))
                 .andExpect(jsonPath("$.data[0].expiresAt").value("2099-01-01 00:00:00"));
         mvc.perform(get("/s/" + link.getShortCode()))

@@ -8,9 +8,6 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface UserMapper {
 
-    @Select("SELECT id FROM app_user WHERE username = #{username} AND status = 0")
-    Long selectActiveIdByUsername(@Param("username") String username);
-
     @Select("""
             SELECT id, username, password_hash, nickname, status
             FROM app_user

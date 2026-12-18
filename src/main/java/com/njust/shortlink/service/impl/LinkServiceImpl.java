@@ -1,7 +1,6 @@
 package com.njust.shortlink.service.impl;
 
 import com.njust.shortlink.mapper.LinkMapper;
-import com.njust.shortlink.mapper.UserMapper;
 import com.njust.shortlink.dto.CreateLinkRequest;
 import com.njust.shortlink.dto.CreateLinkResponse;
 import com.njust.shortlink.pojo.ShortLink;
@@ -29,21 +28,8 @@ public class LinkServiceImpl implements LinkService {
     @Autowired
     private LinkMapper linkMapper;
 
-    @Autowired
-    private UserMapper userMapper;
-
-    // 接入登录后，应改为从登录状态获取当前用户。
-    @Value("${short-link.development-username:Guts}")
-    private String developmentUsername = "Guts";
-
     @Override
-    public CreateLinkResponse createLink(CreateLinkRequest request) {
-
-        Long userId = userMapper.selectActiveIdByUsername(developmentUsername);
-        if (userId == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "开发用户不存在或已禁用，请先执行数据库初始化脚本");
-        }
-
+    public CreateLinkResponse createLink(CreateLinkRequest request, Long userId) {
         // 生成短码
         String shortCode = ShortCodeUtil.generate();
 

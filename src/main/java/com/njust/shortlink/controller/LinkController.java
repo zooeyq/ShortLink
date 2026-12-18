@@ -24,8 +24,10 @@ public class LinkController {
     private LinkService linkService;
 
     @PostMapping("/links")
-    public Result<CreateLinkResponse> createLink(@Valid @RequestBody CreateLinkRequest request) {
-        CreateLinkResponse response = linkService.createLink(request);
+    public Result<CreateLinkResponse> createLink(@Valid @RequestBody CreateLinkRequest request,
+                                                 @RequestAttribute(AuthController.SESSION_USER) AuthController.LoginUser current) {
+        Long userId = Long.valueOf(current.id());
+        CreateLinkResponse response = linkService.createLink(request, userId);
         log.info("Generated short URL: {}", response.getShortUrl());
         return Result.success(response);
     }

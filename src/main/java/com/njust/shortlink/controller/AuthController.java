@@ -25,7 +25,8 @@ import java.io.Serializable;
 @Slf4j
 public class AuthController {
 
-    private static final String SESSION_USER = "LOGIN_USER";
+    /** Session 与 request attribute 中保存当前登录用户的键。 */
+    public static final String SESSION_USER = "LOGIN_USER";
 
     private final UserMapper userMapper;
 
