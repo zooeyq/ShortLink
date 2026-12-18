@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "ShortLink 短链接服务",
-    "version": "0.0.3",
-    "description": "短链接认证、创建、列表、启用/停用和访问跳转接口。全部日期统一为 yyyy-MM-dd HH:mm:ss，按服务器本地时间解释。短链接归属当前登录用户，列表和状态修改按用户隔离；`/api/links` 均需登录会话，`/s/{shortCode}` 为公开跳转接口。"
+    "version": "0.0.4",
+    "description": "短链接认证、创建、列表、启用/停用和访问跳转接口。创建、列表和状态修改响应均返回完整 shortUrl（按 short-link.base-url 与短码生成）。全部日期统一为 yyyy-MM-dd HH:mm:ss，按服务器本地时间解释。短链接归属当前登录用户，列表和状态修改按用户隔离；`/api/links` 均需登录会话，`/s/{shortCode}` 为公开跳转接口。"
   },
   "servers": [
     {
@@ -356,7 +356,7 @@
         ],
         "operationId": "listShortLinks",
         "summary": "查看当前用户的短链接",
-        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 仅返回当前登录用户的全部短链接，包含停用及过期记录，按 id 倒序，无数据时 data 为 []，当前不分页。不同用户的短链接彼此不可见。是否过期由 expiresAt 判断，不能只看 enabled。",
+        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 仅返回当前登录用户的全部短链接，包含停用及过期记录，按 id 倒序，无数据时 data 为 []，当前不分页。每条记录包含按 short-link.base-url 与短码生成的完整 shortUrl。不同用户的短链接彼此不可见。是否过期由 expiresAt 判断，不能只看 enabled。",
         "security": [
           {
             "cookieAuth": []
@@ -377,6 +377,7 @@
                     {
                       "id": 2,
                       "userId": 1,
+                      "shortUrl": "http://localhost:8080/s/aB3x9Qk",
                       "shortCode": "aB3x9Qk",
                       "originalUrl": "https://example.com",
                       "enabled": true,
@@ -429,7 +430,7 @@
         ],
         "operationId": "updateLinkStatus",
         "summary": "启用或停用短链接",
-        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 只能修改当前登录用户自己的短链接；记录不存在或不属于当前用户均返回 404 `短链接不存在`。按数据库 ID 修改 enabled，重复设置相同状态仍成功；仅修改启用状态，不修改原网址和过期时间。未过期链接重新启用后恢复 302，过期链接仍返回 410。",
+        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 只能修改当前登录用户自己的短链接；记录不存在或不属于当前用户均返回 404 `短链接不存在`。按数据库 ID 修改 enabled，重复设置相同状态仍成功；仅修改启用状态，不修改原网址和过期时间。返回最新完整记录，包含按 short-link.base-url 与短码生成的 shortUrl。未过期链接重新启用后恢复 302，过期链接仍返回 410。",
         "security": [
           {
             "cookieAuth": []
@@ -461,7 +462,7 @@
         },
         "responses": {
           "200": {
-            "description": "更新成功，返回数据库最新记录",
+            "description": "更新成功，返回数据库最新记录（含完整 shortUrl）",
             "content": {
               "application/json": {
                 "schema": {
@@ -473,6 +474,7 @@
                   "data": {
                     "id": 1,
                     "userId": 1,
+                    "shortUrl": "http://localhost:8080/s/aB3x9Qk",
                     "shortCode": "aB3x9Qk",
                     "originalUrl": "https://example.com",
                     "enabled": false,
@@ -875,6 +877,7 @@
         "required": [
           "id",
           "userId",
+          "shortUrl",
           "shortCode",
           "originalUrl",
           "enabled",
@@ -895,6 +898,12 @@
             "minimum": 1,
             "description": "所属用户 ID（创建短链接的登录用户）",
             "example": 1
+          },
+          "shortUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "完整短链接地址，按 short-link.base-url 与 shortCode 生成",
+            "example": "http://localhost:8080/s/aB3x9Qk"
           },
           "shortCode": {
             "type": "string",

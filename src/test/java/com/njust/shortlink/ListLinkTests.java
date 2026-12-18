@@ -52,6 +52,7 @@ class ListLinkTests {
     private MockMvc mvc(LinkMapper mapper) {
         LinkServiceImpl service = new LinkServiceImpl();
         ReflectionTestUtils.setField(service, "linkMapper", mapper);
+        ReflectionTestUtils.setField(service, "baseUrl", "http://localhost:8080");
         LinkController controller = new LinkController();
         ReflectionTestUtils.setField(controller, "linkService", service);
         return MockMvcBuilders.standaloneSetup(controller)
@@ -90,6 +91,7 @@ class ListLinkTests {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(2))
                 .andExpect(jsonPath("$.data[0].shortCode").value("aB3x9Qk"))
+                .andExpect(jsonPath("$.data[0].shortUrl").value("http://localhost:8080/s/aB3x9Qk"))
                 .andExpect(jsonPath("$.data[0].originalUrl").value("https://example.com"))
                 .andExpect(jsonPath("$.data[0].enabled").value(false))
                 .andExpect(jsonPath("$.data[0].expiresAt").isNotEmpty())

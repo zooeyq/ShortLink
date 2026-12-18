@@ -44,7 +44,7 @@ public class LinkServiceImpl implements LinkService {
         // 持久化到数据库
         insertWithRetry(shortLink);
         shortCode = shortLink.getShortCode();
-        String shortUrl = baseUrl.replaceAll("/+$", "") + "/s/" + shortCode;
+        String shortUrl = buildShortUrl(shortCode);
         log.info("Saved short link to database with ID: {}", shortLink.getId());
 
         // 构建响应 DTO
@@ -77,7 +77,9 @@ public class LinkServiceImpl implements LinkService {
 
     @Override
     public List<ShortLink> listShortLinks(Long userId) {
-        return linkMapper.selectAll(userId);
+        List<ShortLink> shortLinks = linkMapper.selectAll(userId);
+        shortLinks.forEach(shortLink -> shortLink.setShortUrl(buildShortUrl(shortLink.getShortCode())));
+        return shortLinks;
     }
 
     @Override
@@ -92,7 +94,12 @@ public class LinkServiceImpl implements LinkService {
         if (updated == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
         }
+        updated.setShortUrl(buildShortUrl(updated.getShortCode()));
         return updated;
+    }
+
+    private String buildShortUrl(String shortCode) {
+        return baseUrl.replaceAll("/+$", "") + "/s/" + shortCode;
     }
 
     private void insertWithRetry(ShortLink shortLink) {

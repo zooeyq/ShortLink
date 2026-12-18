@@ -17,8 +17,8 @@
 | 获取当前用户 | GET /api/auth/me | 需会话 Cookie；返回 id（字符串）、username、nickname |
 | 退出登录 | POST /api/auth/logout | 需会话 Cookie；幂等，未登录也返回成功，data 为 null |
 | 创建短链接 | POST /api/links | 需登录；JSON：originalUrl 必填，expiresAt 可省略或 null；创建人取当前登录用户；返回 id、shortUrl、shortCode、originalUrl、expiresAt |
-| 查看当前用户列表 | GET /api/links | 需登录；仅返回当前登录用户的全部记录（含停用及过期），按 id 倒序；无记录 data 为 [] |
-| 启用或停用 | PATCH /api/links/{id} | 需登录且只能操作自己的记录；JSON：enabled 为 true 或 false；返回更新后的完整记录（含 userId） |
+| 查看当前用户列表 | GET /api/links | 需登录；仅返回当前登录用户的全部记录（含停用及过期），按 id 倒序，每条记录包含完整 shortUrl；无记录 data 为 [] |
+| 启用或停用 | PATCH /api/links/{id} | 需登录且只能操作自己的记录；JSON：enabled 为 true 或 false；返回更新后的完整记录（含 userId 和完整 shortUrl） |
 | 访问跳转 | GET /s/{shortCode} | 公开；有效链接返回 302 和 Location，无 JSON 响应体；不存在 404、停用 403、过期 410 |
 
 会话说明：
@@ -39,8 +39,8 @@
 状态修改示例：`PATCH /api/links/1`，`Content-Type: application/json`，请求体 `{"enabled":false}`。重新启用传 `{"enabled":true}`。
 
 - 创建：originalUrl 必须为有效 HTTP/HTTPS 地址；请求体中的 userId 不会被接受为归属依据；返回 id 可用于后续状态修改；同一原网址允许重复创建；短码当前为 7 位字母数字，冲突最多重试 5 次。
-- 列表：响应记录包含 `id,userId,shortCode,originalUrl,enabled,expiresAt,createdAt,updatedAt`，只返回当前用户的数据，不分页。
-- 状态修改：id 必须为正整数，enabled 必须为布尔值且不可为 null；只修改 enabled，不修改原网址和有效期；重复设置相同状态成功；记录不存在或不属于当前用户均返回 404 `短链接不存在`。
+- 列表：响应记录包含 `id,userId,shortUrl,shortCode,originalUrl,enabled,expiresAt,createdAt,updatedAt`，其中 `shortUrl` 按 `short-link.base-url` 与短码生成；只返回当前用户的数据，不分页。
+- 状态修改：id 必须为正整数，enabled 必须为布尔值且不可为 null；只修改 enabled，不修改原网址和有效期；重复设置相同状态成功；记录不存在或不属于当前用户均返回 404 `短链接不存在`；响应返回包含完整 `shortUrl` 的最新记录。
 - 跳转：有效时返回 302，Location 为原网址，Cache-Control: no-store；不存在 404、停用 403、过期 410；同时停用且过期优先返回 403；重新启用不会延长有效期。
 - 错误状态：参数校验或 JSON/日期格式错误 400；错误凭证或未登录 401；链接停用 403；记录不存在/跨用户访问 404；链接过期 410；不支持的 Content-Type 415；服务器内部错误 500。
 
@@ -77,4 +77,3 @@ curl -b cookie.txt -X POST http://localhost:8080/api/auth/logout
 ```
 
 完整请求、响应模型及示例见同目录 openapi.json；Apifox ShortLink 项目包含对应的 7 个接口（4 个短链接/跳转接口与 3 个认证接口）、数据模型及本文档。
-

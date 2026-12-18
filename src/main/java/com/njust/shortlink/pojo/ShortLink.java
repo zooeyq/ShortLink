@@ -16,6 +16,7 @@ public class ShortLink {
     private String originalUrl; //原网址
 
     private Boolean enabled; //是否启用
+    private String shortUrl;    // 短链接地址
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime expiresAt; //过期时间
