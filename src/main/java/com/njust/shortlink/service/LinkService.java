@@ -12,7 +12,7 @@ public interface LinkService {
 
     ShortLink getShortLinkByShortCode(String shortCode);
 
-    List<ShortLink> listShortLinks();
+    List<ShortLink> listShortLinks(Long userId);
 
-    ShortLink updateLinkStatus(Long id, UpdateLinkRequest request);
+    ShortLink updateLinkStatus(Long id, UpdateLinkRequest request, Long userId);
 }

@@ -12,9 +12,9 @@ public interface LinkMapper {
 
     ShortLink selectByShortCode(@Param("shortCode") String shortCode);
 
-    List<ShortLink> selectAll();
+    List<ShortLink> selectAll(@Param("userId") Long userId);
 
-    ShortLink selectById(@Param("id") Long id);
+    ShortLink selectById(@Param("id") Long id, @Param("userId") Long userId);
 
-    int updateEnabled(@Param("id") Long id, @Param("enabled") boolean enabled);
+    int updateEnabled(@Param("id") Long id, @Param("enabled") boolean enabled, @Param("userId") Long userId);
 }

@@ -49,20 +49,24 @@ class LinkLifecycleTests {
                         .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
                         .content("{\"originalUrl\":\"https://example.com\",\"expiresAt\":\"2099-01-01 00:00:00\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").isNumber());
-        var link = service.listShortLinks().get(0);
+        var link = service.listShortLinks(TestAccount.ID).get(0);
         assertEquals(TestAccount.ID, link.getUserId());
-        mvc.perform(get("/api/links"))
+        mvc.perform(get("/api/links")
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
                 .andExpect(jsonPath("$.data[0].expiresAt").value("2099-01-01 00:00:00"));
         mvc.perform(get("/s/" + link.getShortCode()))
                 .andExpect(status().isFound()).andExpect(header().string("Location", "https://example.com"))
                 .andExpect(header().string("Cache-Control", "no-store")).andExpect(content().string(""));
         for (boolean enabled : new boolean[]{false, false, true, true}) {
             mvc.perform(patch("/api/links/" + link.getId()).contentType(MediaType.APPLICATION_JSON)
+                            .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
                             .content("{\"enabled\":" + enabled + "}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.enabled").value(enabled))
                     .andExpect(jsonPath("$.data.originalUrl").value("https://example.com"))
                     .andExpect(jsonPath("$.data.expiresAt").value("2099-01-01 00:00:00"));
-            mvc.perform(get("/api/links")).andExpect(jsonPath("$.data[0].enabled").value(enabled));
+            mvc.perform(get("/api/links")
+                            .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
+                    .andExpect(jsonPath("$.data[0].enabled").value(enabled));
             mvc.perform(get("/s/" + link.getShortCode()))
                     .andExpect(status().is(enabled ? 302 : 403));
         }
@@ -71,22 +75,24 @@ class LinkLifecycleTests {
     @Test
     void creatorIdIsPersistedAndReturnedByAllQueries() throws Exception {
         ShortLink link = new ShortLink();
-        link.setUserId(42L);
-        link.setShortCode("owner42");
+        link.setUserId(TestAccount.ID);
+        link.setShortCode("owner01");
         link.setOriginalUrl("https://example.com");
         link.setEnabled(true);
         mapper.insert(link);
 
-        assertEquals(42L, mapper.selectById(link.getId()).getUserId());
-        assertEquals(42L, mapper.selectByShortCode(link.getShortCode()).getUserId());
-        assertEquals(42L, mapper.selectAll().get(0).getUserId());
-        mvc.perform(get("/api/links"))
-                .andExpect(jsonPath("$.data[0].userId").value(42));
+        assertEquals(TestAccount.ID, mapper.selectById(link.getId(), TestAccount.ID).getUserId());
+        assertEquals(TestAccount.ID, mapper.selectByShortCode(link.getShortCode()).getUserId());
+        assertEquals(TestAccount.ID, mapper.selectAll(TestAccount.ID).get(0).getUserId());
+        mvc.perform(get("/api/links")
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
+                .andExpect(jsonPath("$.data[0].userId").value(TestAccount.ID));
         mvc.perform(patch("/api/links/" + link.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
                         .content("{\"enabled\":false}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.userId").value(42));
-        assertEquals(42L, mapper.selectById(link.getId()).getUserId());
+                .andExpect(jsonPath("$.data.userId").value(TestAccount.ID));
+        assertEquals(TestAccount.ID, mapper.selectById(link.getId(), TestAccount.ID).getUserId());
     }
 
     @Test
@@ -98,9 +104,10 @@ class LinkLifecycleTests {
     @Test
     void enablingExpiredLinkDoesNotRenewIt() throws Exception {
         jdbc.update("INSERT INTO short_link(user_id,short_code,original_url,enabled,expires_at) VALUES (1,'expired','https://example.com',0,'2000-01-01 00:00:00')");
-        var link = service.listShortLinks().get(0);
+        var link = service.listShortLinks(TestAccount.ID).get(0);
         mvc.perform(get("/s/expired")).andExpect(status().isForbidden());
         mvc.perform(patch("/api/links/" + link.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
                         .content("{\"enabled\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.expiresAt").value("2000-01-01 00:00:00"));
         mvc.perform(get("/s/expired")).andExpect(status().isGone());
@@ -109,19 +116,76 @@ class LinkLifecycleTests {
     @Test
     void invalidUpdatesDoNotChangeDatabaseAndMissingIdReturns404() throws Exception {
         jdbc.update("INSERT INTO short_link(user_id,short_code,original_url,enabled) VALUES (1,'abc1234','https://example.com',1)");
-        var link = service.listShortLinks().get(0);
+        var link = service.listShortLinks(TestAccount.ID).get(0);
         for (String body : new String[]{"{}", "{\"enabled\":null}", "{", "", "{\"enabled\":{}}"}) {
-            mvc.perform(patch("/api/links/" + link.getId()).contentType(MediaType.APPLICATION_JSON).content(body))
+            mvc.perform(patch("/api/links/" + link.getId()).contentType(MediaType.APPLICATION_JSON)
+                            .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
+                            .content(body))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(0));
         }
         for (String id : new String[]{"0", "-1", "abc", "9999999999999999999999999"}) {
-            mvc.perform(patch("/api/links/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+            mvc.perform(patch("/api/links/" + id).contentType(MediaType.APPLICATION_JSON)
+                            .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
+                            .content("{\"enabled\":false}"))
                     .andExpect(status().isBadRequest());
         }
         mvc.perform(patch("/api/links/9223372036854775807").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"enabled\":false}")).andExpect(status().isNotFound());
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
+                        .content("{\"enabled\":false}")).andExpect(status().isNotFound());
         mvc.perform(patch("/api/links/" + link.getId()).contentType(MediaType.TEXT_PLAIN)
-                .content("false")).andExpect(status().isUnsupportedMediaType());
-        mvc.perform(get("/api/links")).andExpect(jsonPath("$.data[0].enabled").value(true));
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
+                        .content("false")).andExpect(status().isUnsupportedMediaType());
+        mvc.perform(get("/api/links")
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
+                .andExpect(jsonPath("$.data[0].enabled").value(true));
+    }
+
+    @Test
+    void listsOnlyLinksOwnedByCurrentUser() throws Exception {
+        jdbc.update("INSERT INTO short_link(user_id,short_code,original_url,enabled) VALUES (?,?,?,1)",
+                TestAccount.ID, "mine001", "https://example.com/mine");
+        jdbc.update("INSERT INTO short_link(user_id,short_code,original_url,enabled) VALUES (?,?,?,1)",
+                2L, "other01", "https://example.com/other");
+
+        AuthController.LoginUser other = new AuthController.LoginUser("2", "other", "另一个用户");
+        mvc.perform(get("/api/links")
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].shortCode").value("mine001"))
+                .andExpect(jsonPath("$.data[0].userId").value(TestAccount.ID));
+        mvc.perform(get("/api/links")
+                        .requestAttr(AuthController.SESSION_USER, other))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].shortCode").value("other01"))
+                .andExpect(jsonPath("$.data[0].userId").value(2));
+    }
+
+    @Test
+    void cannotUpdateAnotherUsersLinkAndRepeatDisableIsIdempotent() throws Exception {
+        jdbc.update("INSERT INTO short_link(user_id,short_code,original_url,enabled) VALUES (?,?,?,1)",
+                2L, "other01", "https://example.com/other");
+        Long otherLinkId = jdbc.queryForObject(
+                "SELECT id FROM short_link WHERE short_code = 'other01'", Long.class);
+        AuthController.LoginUser other = new AuthController.LoginUser("2", "other", "另一个用户");
+
+        mvc.perform(patch("/api/links/" + otherLinkId).contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
+                        .content("{\"enabled\":false}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/s/other01")).andExpect(status().isFound());
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM short_link WHERE id = ? AND enabled = 1", Integer.class, otherLinkId));
+
+        for (boolean enabled : new boolean[]{false, false, true}) {
+            mvc.perform(patch("/api/links/" + otherLinkId).contentType(MediaType.APPLICATION_JSON)
+                            .requestAttr(AuthController.SESSION_USER, other)
+                            .content("{\"enabled\":" + enabled + "}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(otherLinkId))
+                    .andExpect(jsonPath("$.data.enabled").value(enabled));
+            mvc.perform(get("/s/other01")).andExpect(status().is(enabled ? 302 : 403));
+        }
     }
 }

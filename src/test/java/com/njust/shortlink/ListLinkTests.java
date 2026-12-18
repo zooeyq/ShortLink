@@ -1,6 +1,7 @@
 package com.njust.shortlink;
 
 import com.njust.shortlink.controller.LinkController;
+import com.njust.shortlink.controller.AuthController;
 import com.njust.shortlink.exception.GlobalExceptionHandler;
 import com.njust.shortlink.mapper.LinkMapper;
 import com.njust.shortlink.pojo.ShortLink;
@@ -15,17 +16,18 @@ import java.util.List;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ListLinkTests {
     private LinkMapper listMapper(List<ShortLink> links) {
         return new LinkMapper() {
             @Override
-            public ShortLink selectById(Long id) {
+            public ShortLink selectById(Long id, Long userId) {
                 throw new UnsupportedOperationException("Not expected");
             }
 
             @Override
-            public int updateEnabled(Long id, boolean enabled) {
+            public int updateEnabled(Long id, boolean enabled, Long userId) {
                 throw new UnsupportedOperationException("Not expected");
             }
 
@@ -40,7 +42,8 @@ class ListLinkTests {
             }
 
             @Override
-            public List<ShortLink> selectAll() {
+            public List<ShortLink> selectAll(Long userId) {
+                assertEquals(TestAccount.ID, userId);
                 return links;
             }
         };
@@ -59,7 +62,8 @@ class ListLinkTests {
     void returnsEmptyArrayWhenThereAreNoLinks() throws Exception {
         LinkMapper mapper = listMapper(List.of());
 
-        mvc(mapper).perform(get("/api/links"))
+        mvc(mapper).perform(get("/api/links")
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data").isArray())
@@ -79,7 +83,8 @@ class ListLinkTests {
         link.setUpdatedAt(LocalDateTime.of(2000, 1, 2, 0, 0));
         LinkMapper mapper = listMapper(List.of(link));
 
-        mvc(mapper).perform(get("/api/links"))
+        mvc(mapper).perform(get("/api/links")
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1))
                 .andExpect(jsonPath("$.data.length()").value(1))

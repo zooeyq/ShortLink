@@ -76,19 +76,19 @@ public class LinkServiceImpl implements LinkService {
     }
 
     @Override
-    public List<ShortLink> listShortLinks() {
-        return linkMapper.selectAll();
+    public List<ShortLink> listShortLinks(Long userId) {
+        return linkMapper.selectAll(userId);
     }
 
     @Override
     @Transactional
-    public ShortLink updateLinkStatus(Long id, UpdateLinkRequest request) {
+    public ShortLink updateLinkStatus(Long id, UpdateLinkRequest request, Long userId) {
         if (id == null || id <= 0 || request == null || request.getEnabled() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id 必须为正整数且 enabled 不能为空");
         }
         // 更新先获取行锁，再读取记录；不能以行数为 0 判断不存在，重复设置也可能为 0。
-        linkMapper.updateEnabled(id, request.getEnabled());
-        ShortLink updated = linkMapper.selectById(id);
+        linkMapper.updateEnabled(id, request.getEnabled(), userId);
+        ShortLink updated = linkMapper.selectById(id, userId);
         if (updated == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
         }

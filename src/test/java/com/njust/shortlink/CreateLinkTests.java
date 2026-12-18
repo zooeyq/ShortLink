@@ -27,12 +27,12 @@ class CreateLinkTests {
     private LinkMapper insertMapper(java.util.function.ToIntFunction<ShortLink> insert) {
         return new LinkMapper() {
             @Override
-            public ShortLink selectById(Long id) {
+            public ShortLink selectById(Long id, Long userId) {
                 throw new UnsupportedOperationException("Not expected");
             }
 
             @Override
-            public int updateEnabled(Long id, boolean enabled) {
+            public int updateEnabled(Long id, boolean enabled, Long userId) {
                 throw new UnsupportedOperationException("Not expected");
             }
 
@@ -47,7 +47,7 @@ class CreateLinkTests {
             }
 
             @Override
-            public java.util.List<ShortLink> selectAll() {
+            public java.util.List<ShortLink> selectAll(Long userId) {
                 throw new UnsupportedOperationException("Listing is not expected in create tests");
             }
         };

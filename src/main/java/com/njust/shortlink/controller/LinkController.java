@@ -33,17 +33,19 @@ public class LinkController {
     }
 
     @GetMapping("/links")
-    public Result<List<ShortLink>> listShortLinks() {
-        List<ShortLink> shortLinks = linkService.listShortLinks();
+    public Result<List<ShortLink>> listShortLinks(@RequestAttribute(AuthController.SESSION_USER) AuthController.LoginUser current) {
+        Long userId = Long.valueOf(current.id());
+        List<ShortLink> shortLinks = linkService.listShortLinks(userId);
         return Result.success(shortLinks);
     }
 
     @PatchMapping("/links/{id}")
-    public Result<ShortLink> updateLinkStatus(@PathVariable Long id, @Valid @RequestBody UpdateLinkRequest request) {
+    public Result<ShortLink> updateLinkStatus(@PathVariable Long id, @Valid @RequestBody UpdateLinkRequest request, @RequestAttribute(AuthController.SESSION_USER) AuthController.LoginUser current) {
+        Long userId = Long.valueOf(current.id());
         if (id <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id 必须为正整数");
         }
-        ShortLink shortLink = linkService.updateLinkStatus(id, request);
+        ShortLink shortLink = linkService.updateLinkStatus(id, request, userId);
         return Result.success(shortLink);
     }
 
