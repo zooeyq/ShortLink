@@ -1,0 +1,9 @@
+﻿run,group,users,ramp_s,target_s,samples,http_302,failures,error_pct,span_s,throughput_rps,avg_ms,p50_ms,p95_ms,p99_ms,max_ms,redis_degraded,notes
+smoke,exploratory,5,1,3,4096,4096,0,0.0,2.9,1410.5,2.9,3.0,4.0,5.0,27.0,False,前期连通性冒烟；随机XFF扩展模式
+warmup-unbounded,exploratory,20,3,15,92331,92331,0,0.0,16.38,5637.8,2.9,2.0,4.0,6.0,1485.0,False,早期预热；随机XFF扩展模式；未写入监控CSV
+stress-050-unbounded-xff,exploratory,50,5,30,157110,157110,0,0.0,31.58,4974.5,8.7,8.0,14.0,21.0,1670.0,True,每请求随机XFF；限流器Redis超时并降级；监控脚本当时未采到JMeter CPU
+warmup-20-bounded,warmup,20,3,15,90541,90541,0,0.0,14.97,6046.5,2.9,3.0,5.0,7.0,108.0,False,干净后端；限定IP池；有效样本作参考
+stable-030,candidate-stable,30,5,30,167612,167612,0,0.0,31.16,5378.6,4.9,4.0,7.0,11.0,1292.0,False,干净后端；限定IP池；30秒内无Redis降级
+stable-040,candidate-stable,40,5,30,150130,150130,0,0.0,30.03,4999.3,7.3,6.0,13.0,21.0,153.0,False,干净后端；限定IP池；30秒内无Redis降级
+stress-050-bounded,stress,50,5,30,213190,213190,0,0.0,31.92,6679.7,6.4,5.0,8.0,11.0,2022.0,True,干净后端；限定IP池；约22.0秒后Redis超时降级
+stress-060-bounded,stress,60,5,30,168551,168551,0,0.0,31.66,5323.8,9.8,9.0,12.0,17.0,1778.0,True,沿用30用户测试的后端；约13.7秒后Redis超时降级

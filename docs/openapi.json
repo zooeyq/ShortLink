@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "ShortLink 短链接服务",
-    "version": "0.0.4",
-    "description": "短链接认证、创建、列表、启用/停用和访问跳转接口。创建、列表和状态修改响应均返回完整 shortUrl（按 short-link.base-url 与短码生成）。全部日期统一为 yyyy-MM-dd HH:mm:ss，按服务器本地时间解释。短链接归属当前登录用户，列表和状态修改按用户隔离；`/api/links` 均需登录会话，`/s/{shortCode}` 为公开跳转接口。"
+    "version": "0.1.0",
+    "description": "ShortLink 个人短链接工作台：登录后可创建、批量创建和管理自己的短链接，支持自定义后缀、分组、定时过期、启停、回收站、点击分析、访客画像、Redis 缓存与限流。管理接口通过 JSESSIONID 会话访问；未登录或会话失效返回 401，记录不存在或不属于当前用户返回 404。日期时间按服务器本地时间解释，格式为 yyyy-MM-dd HH:mm:ss。公开跳转地址为 /s/{shortCode}：有效返回 302，停用返回 403，过期返回 410，已移入回收站或彻底删除返回 404。"
   },
   "servers": [
     {
@@ -18,11 +18,23 @@
     },
     {
       "name": "短链接管理",
-      "description": "创建、查询及启用/停用当前用户的短链接"
+      "description": "创建、批量创建、查询、启停、分组移动与软删除当前用户的短链接"
+    },
+    {
+      "name": "访问分析",
+      "description": "查看当前用户短链接的点击汇总、每日趋势与访客画像"
     },
     {
       "name": "短链接跳转",
       "description": "公开访问短码并重定向"
+    },
+    {
+      "name": "分组管理",
+      "description": "维护当前用户的链接分组、排序与归属"
+    },
+    {
+      "name": "回收站",
+      "description": "查看已删除的短链接，恢复或彻底删除"
     }
   ],
   "paths": {
@@ -250,7 +262,7 @@
         ],
         "operationId": "createLink",
         "summary": "创建短链接",
-        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 短链接归属当前登录用户，创建人由服务端会话决定，请求体不接收 userId。原网址仅支持有效的 HTTP/HTTPS URL；expiresAt 可省略或为 null，表示永久有效，非空时必须晚于当前时间。同一原网址允许重复创建；短码唯一键冲突最多尝试 5 次。",
+        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。短链接归属当前登录用户，创建人由服务端会话决定，请求体不接收 userId。原网址仅支持有效的 HTTP/HTTPS URL；expiresAt 可省略或为 null，表示永久有效，非空时必须晚于当前时间。customCode 可省略或为 null，此时生成 7 位随机 Base62 短码；提供自定义后缀时必须是 3–16 位字母、数字、下划线或连字符，自定义后缀全局唯一，冲突返回 409，不会自动改写用户输入。同一原网址允许重复创建；自动短码唯一键冲突最多尝试 5 次。 可选 groupId 用于把新链接放入当前用户自己的分组，未提供或 null 表示未分组。",
         "security": [
           {
             "cookieAuth": []
@@ -347,6 +359,21 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "自定义短码已被占用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "该自定义短码已被占用，请换一个",
+                  "data": null
+                }
+              }
+            }
           }
         }
       },
@@ -356,7 +383,7 @@
         ],
         "operationId": "listShortLinks",
         "summary": "查看当前用户的短链接",
-        "description": "需先登录：先调用 `POST /api/auth/login`，在客户端保存 Set-Cookie 中的 JSESSIONID 会话 Cookie，后续请求携带该 Cookie。未登录或会话失效返回 401 `请先登录`。 仅返回当前登录用户的全部短链接，包含停用及过期记录，按 id 倒序，无数据时 data 为 []，当前不分页。每条记录包含按 short-link.base-url 与短码生成的完整 shortUrl。不同用户的短链接彼此不可见。是否过期由 expiresAt 判断，不能只看 enabled。",
+        "description": "需登录。返回当前用户未删除的全部短链接（包含停用和过期），按 id 倒序且当前不分页。记录包含 groupId、groupName、clickCount、lastAccessedAt 和完整 shortUrl；未分组时 groupName 为 null；clickCount 由异步访问聚合统计，可能有短暂延迟。",
         "security": [
           {
             "cookieAuth": []
@@ -383,7 +410,9 @@
                       "enabled": true,
                       "expiresAt": null,
                       "createdAt": "2026-11-02 20:00:00",
-                      "updatedAt": "2026-11-02 20:00:00"
+                      "updatedAt": "2026-11-02 20:00:00",
+                      "clickCount": 3,
+                      "lastAccessedAt": "2026-12-24 09:30:00"
                     }
                   ]
                 }
@@ -480,7 +509,9 @@
                     "enabled": false,
                     "expiresAt": null,
                     "createdAt": "2026-11-03 20:00:00",
-                    "updatedAt": "2026-11-03 20:01:00"
+                    "updatedAt": "2026-11-03 20:01:00",
+                    "clickCount": 3,
+                    "lastAccessedAt": "2026-12-24 09:30:00"
                   }
                 }
               }
@@ -562,6 +593,110 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "短链接管理"
+        ],
+        "operationId": "deleteLink",
+        "summary": "把短链接移入回收站",
+        "description": "需登录且只能操作当前用户自己的短链接。软删除：写入 deleted_at 后链接立即从列表隐藏，原短码访问返回 404，但访问记录仍保留，可在回收站恢复。彻底删除请使用 DELETE /api/recycle-bin/{id}。",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "创建响应或列表返回的数据库主键，不是短码；必须为正整数",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已移入回收站",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteLinkResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id 非正整数或参数类型错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "id 必须为正整数",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "指定 ID 的短链接不存在或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/s/{shortCode}": {
@@ -571,18 +706,18 @@
         ],
         "operationId": "redirect",
         "summary": "访问短链接",
-        "description": "公开接口，无需登录，不受登录会话影响。有效时返回 302，Location 为原网址，无 JSON 响应体；调试时请关闭自动跟随重定向。停用时返回 403；重新启用不会延长有效期，已过期链接返回 410；同时停用且过期时先返回 403。",
+        "description": "公开接口。存在且启用、未过期时返回 302，Location 为原网址，Cache-Control: no-store；停用返回 403，过期返回 410，不存在、在回收站或已彻底删除返回 404。有效跳转会在响应后异步入队一条访问事件，记录时间、来源、User-Agent 解析结果和匿名访客标识；写入是旁路逻辑，不阻止跳转。Redis 不可用时缓存与限流自动降级；达到限流返回 429。",
         "parameters": [
           {
             "name": "shortCode",
             "in": "path",
             "required": true,
-            "description": "区分大小写的短码",
+            "description": "区分大小写的短码，可以是自动生成的 7 位短码或自定义的 3–16 位后缀",
             "schema": {
               "type": "string",
-              "pattern": "^[0-9a-zA-Z]{7}$"
+              "pattern": "^[A-Za-z0-9_-]{3,16}$"
             },
-            "example": "aB3x9Qk"
+            "example": "travel-notes"
           }
         ],
         "responses": {
@@ -649,6 +784,1487 @@
                 "example": {
                   "code": 0,
                   "msg": "短链接已过期",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过于频繁，触发固定窗口限流",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "操作太频繁，请稍后再试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analytics/overview": {
+      "get": {
+        "tags": [
+          "访问分析"
+        ],
+        "operationId": "getAnalyticsOverview",
+        "summary": "查看访问分析汇总",
+        "description": "需登录。统计当前用户未删除的短链接：totalLinks 为链接总数（含停用与过期），activeLinks 为启用且未过期的数量，totalClicks 为累计点击，clicksInRange 为所选时间范围点击合计。daily 按日期升序且长度始终等于 days；没有点击的日期补 0。days 默认 7，必须为 1–90 的整数。",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "统计最近 N 天（含今天），默认 7；必须是 1–90 的整数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90,
+              "default": 7
+            },
+            "example": 7
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOverviewResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": {
+                    "totalLinks": 4,
+                    "activeLinks": 3,
+                    "totalClicks": 17,
+                    "clicksInRange": 5,
+                    "daily": [
+                      {
+                        "date": "2026-12-18",
+                        "clicks": 0
+                      },
+                      {
+                        "date": "2026-12-19",
+                        "clicks": 2
+                      },
+                      {
+                        "date": "2026-12-20",
+                        "clicks": 0
+                      },
+                      {
+                        "date": "2026-12-21",
+                        "clicks": 1
+                      },
+                      {
+                        "date": "2026-12-22",
+                        "clicks": 0
+                      },
+                      {
+                        "date": "2026-12-23",
+                        "clicks": 1
+                      },
+                      {
+                        "date": "2026-12-24",
+                        "clicks": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "days 不是 1–90 的整数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "统计天数需在 1–90 之间",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analytics/links/{id}": {
+      "get": {
+        "tags": [
+          "访问分析"
+        ],
+        "operationId": "getLinkAnalytics",
+        "summary": "查看单条短链接的访问分析",
+        "description": "需登录且只能查询当前用户自己的未删除短链接，否则返回 404。返回累计点击 totalClicks、时间范围点击 clicksInRange 与按日期升序补齐的 daily。id 必须为正整数，days 默认 7、范围 1–90。",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "创建响应或列表返回的数据库主键，不是短码；必须为正整数",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "统计最近 N 天（含今天），默认 7；必须是 1–90 的整数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90,
+              "default": 7
+            },
+            "example": 7
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAnalyticsResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": {
+                    "linkId": 1,
+                    "totalClicks": 17,
+                    "clicksInRange": 5,
+                    "daily": [
+                      {
+                        "date": "2026-12-18",
+                        "clicks": 0
+                      },
+                      {
+                        "date": "2026-12-19",
+                        "clicks": 2
+                      },
+                      {
+                        "date": "2026-12-20",
+                        "clicks": 0
+                      },
+                      {
+                        "date": "2026-12-21",
+                        "clicks": 1
+                      },
+                      {
+                        "date": "2026-12-22",
+                        "clicks": 0
+                      },
+                      {
+                        "date": "2026-12-23",
+                        "clicks": 1
+                      },
+                      {
+                        "date": "2026-12-24",
+                        "clicks": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id 非正整数或 days 不在 1–90 之间",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "统计天数需在 1–90 之间",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "短链接不存在或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/links/batch": {
+      "post": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "短链接管理"
+        ],
+        "operationId": "createBatch",
+        "summary": "批量创建短链接",
+        "description": "需登录。一次提交 1–100 条 CreateLinkRequest，使用同一事务创建：任意一条失败（例如自定义短码冲突）时整批回滚，不会留下部分结果。每条可使用自动或自定义短码、到期时间及当前用户的分组。受批量限流约束，默认按本次条数消耗 100 次/分钟的额度，超限返回 429。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "整批创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCreateResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": {
+                    "createdCount": 2,
+                    "links": [
+                      {
+                        "id": 21,
+                        "shortUrl": "http://localhost:8080/s/aB3x9Qk",
+                        "shortCode": "aB3x9Qk",
+                        "originalUrl": "https://example.com/spring",
+                        "expiresAt": null,
+                        "groupId": 3
+                      },
+                      {
+                        "id": 22,
+                        "shortUrl": "http://localhost:8080/s/cD46xQe",
+                        "shortCode": "cD46xQe",
+                        "originalUrl": "https://example.com/weekend",
+                        "expiresAt": null,
+                        "groupId": 3
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "links 为空或超过 100 条、条目校验失败、分组不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请至少提供一条短链接",
+                  "data": null
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "本批中某个自定义短码已被占用；整批回滚",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "该自定义短码已被占用，请换一个",
+                  "data": null
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "批量创建超过固定窗口限流",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "操作太频繁，请稍后再试",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/links/{id}/group": {
+      "patch": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "短链接管理"
+        ],
+        "operationId": "moveLinkGroup",
+        "summary": "移动短链接到分组",
+        "description": "需登录。只能操作自己的未删除短链接。groupId 为 null 表示移到未分组；非空时必须是自己拥有的分组，否则返回 400 `分组不存在`。移动不改变短码、启用状态、有效期或访问记录。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "数据库主键，不是短码；必须为正整数",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 12
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveLinkGroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "移动成功，返回最新链接记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id 非正整数或目标分组不存在/不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "分组不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "短链接不存在、已移入回收站或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups": {
+      "get": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "分组管理"
+        ],
+        "operationId": "listGroups",
+        "summary": "查看当前用户的分组",
+        "description": "需登录。按 sortOrder、id 升序返回当前用户的所有分组及每组未删除链接数。",
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkGroupListResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": [
+                    {
+                      "id": 3,
+                      "userId": 1,
+                      "name": "市场活动",
+                      "sortOrder": 0,
+                      "linkCount": 8,
+                      "createdAt": "2026-12-24 20:00:00",
+                      "updatedAt": "2026-12-24 20:00:00"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "分组管理"
+        ],
+        "operationId": "createGroup",
+        "summary": "新建分组",
+        "description": "需登录。名称去除首尾空白后长度 1–32；同一用户下名称唯一（区分大小写规则由数据库 collation 决定），重复时返回 409 `已有同名分组，请换一个名字`。新分组追加到当前用户排序末尾。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkGroupResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": {
+                    "id": 3,
+                    "userId": 1,
+                    "name": "市场活动",
+                    "sortOrder": 0,
+                    "linkCount": 0,
+                    "createdAt": "2026-12-24 20:00:00",
+                    "updatedAt": "2026-12-24 20:00:00"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "分组名称为空或超过 32 个字符",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "分组名称不能为空",
+                  "data": null
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前用户已有同名分组",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "已有同名分组，请换一个名字",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{id}": {
+      "patch": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "分组管理"
+        ],
+        "operationId": "renameGroup",
+        "summary": "重命名分组",
+        "description": "需登录。只修改自己拥有的分组名称；规则同创建，不影响组内链接和链接数量。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "分组 ID，必须属于当前登录用户",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 12
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "重命名成功，返回最新分组",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkGroupResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "分组名称为空或超过 32 个字符",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "分组名称不能为空",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "分组不存在或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "分组不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前用户已有同名分组",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "已有同名分组，请换一个名字",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "分组管理"
+        ],
+        "operationId": "deleteGroup",
+        "summary": "删除分组",
+        "description": "需登录，只能删除自己的分组。组内未删除以及回收站里的链接会先被移出分组（groupId 变为 null），链接本身和访问记录保留，不会被删除。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "分组 ID，必须属于当前登录用户",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 12
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功，分组内链接保留并移到未分组",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoidResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "分组 ID 非正整数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "分组 ID 必须为正整数",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "分组不存在或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "分组不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/order": {
+      "put": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "分组管理"
+        ],
+        "operationId": "reorderGroups",
+        "summary": "调整分组顺序",
+        "description": "需登录。groupIds 必须恰好包含当前用户的所有分组各一次；若列表已过期或包含他人分组，返回 400 `分组列表已变化，请刷新后重试`。成功后按数组顺序从 0 重新编号并返回全部分组。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "排序成功，返回最新分组列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkGroupListResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "groupIds 为空、有重复或与当前用户的完整分组列表不一致",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "分组列表已变化，请刷新后重试",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recycle-bin": {
+      "get": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "回收站"
+        ],
+        "operationId": "listRecycleBin",
+        "summary": "查看回收站",
+        "description": "需登录。返回当前用户已软删除的短链接，按删除顺序倒序；可选 keyword 按短码、原网址或分组名做不区分大小写的包含筛选。每条记录含 deletedAt、clickCount 和完整 shortUrl。",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "description": "可选搜索关键字",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "example": "活动"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkListResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "回收站"
+        ],
+        "operationId": "purgeAllRecycledLinks",
+        "summary": "清空回收站",
+        "description": "需登录。彻底删除当前用户回收站中的全部短链接及级联访问记录，返回本次删除条数；其他用户不受影响。",
+        "responses": {
+          "200": {
+            "description": "清空成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeAllResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": 3
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recycle-bin/{id}/restore": {
+      "post": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "回收站"
+        ],
+        "operationId": "restoreRecycledLink",
+        "summary": "从回收站恢复短链接",
+        "description": "需登录。把属于当前用户且已软删除的链接恢复（deleted_at 清空），保留原短码、分组归属、启停状态、有效期和访问记录，并重新加入短码缓存。若记录原本已停用或过期，恢复后仍按相应状态返回 403/410。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "数据库主键，不是短码；必须为正整数",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 12
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "恢复成功，返回最新链接记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id 非正整数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "id 必须为正整数",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "回收站中不存在这条短链接或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "回收站中不存在这条短链接",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recycle-bin/{id}": {
+      "delete": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "回收站"
+        ],
+        "operationId": "purgeRecycledLink",
+        "summary": "彻底删除回收站中的短链接",
+        "description": "需登录且记录必须已在当前用户的回收站中。物理删除链接记录，数据库外键级联删除全部访问明细，之后原短码可重新使用；此操作不可恢复。未在回收站的普通活跃链接不能经此接口删除。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "数据库主键，不是短码；必须为正整数",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 12
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "彻底删除成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteLinkResult"
+                },
+                "example": {
+                  "code": 1,
+                  "msg": "success",
+                  "data": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id 非正整数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "id 必须为正整数",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "回收站中不存在这条短链接或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "回收站中不存在这条短链接",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/analytics/insights": {
+      "get": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "访问分析"
+        ],
+        "operationId": "getVisitorInsights",
+        "summary": "查看访客画像与最近访问",
+        "description": "需登录。统计所选时间窗口（服务器本地日，含今天向前推 days-1 天）的点击与访客画像。linkId 省略时聚合当前用户全部未删除链接；提供时只查看属于自己的某条未删除链接，不存在或不属于当前用户返回 404。uniqueVisitors 使用按自然日加盐的 IP+User-Agent 匿名哈希去重，是近似 UV（同一访客跨天不保持同一标识），不设置 Cookie。browsers、operatingSystems、devices、sources 为按点击数降序的分类计数，来源未知时归入“未知/直接访问”；recentVisits 返回最新 20 条。days 默认 7，范围 1–90。",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "统计最近 N 天（含今天），默认 7；必须是 1–90 的整数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90,
+              "default": 7
+            },
+            "example": 7
+          },
+          {
+            "name": "linkId",
+            "in": "query",
+            "required": false,
+            "description": "可选的短链接数据库主键；必须是当前用户未删除的链接",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 12
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查询成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorInsightsResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "days 不在 1–90，或 linkId 非正整数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "统计天数需在 1–90 之间",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "指定的短链接不存在或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
                   "data": null
                 }
               }
@@ -815,14 +2431,31 @@
             "format": "uri",
             "minLength": 1,
             "pattern": "^[hH][tT][tT][pP][sS]?://.*",
-            "description": "有效的 HTTP/HTTPS 原网址，不能为空或全为空白；只支持 http 或 https 网址"
+            "description": "有效的 HTTP/HTTPS 原网址，不能为空或全为空白；只支持 http 或 https 网址。"
           },
           "expiresAt": {
             "type": "string",
             "nullable": true,
             "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
-            "description": "yyyy-MM-dd HH:mm:ss，无时区，以服务器本地时间解释；null 或省略表示永久有效；非空时必须晚于当前时间",
+            "description": "yyyy-MM-dd HH:mm:ss，无时区，以服务器本地时间解释；null 或省略表示永久有效；非空时必须晚于当前时间。",
             "example": "2027-01-01 00:00:00"
+          },
+          "customCode": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 3,
+            "maxLength": 16,
+            "pattern": "^[A-Za-z0-9_-]{3,16}$",
+            "description": "可选自定义后缀，3–16 位字母、数字、下划线或连字符；省略或 null 时自动生成 7 位随机短码。非空值不合法返回 400，已被占用返回 409。",
+            "example": "travel-notes"
+          },
+          "groupId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "minimum": 1,
+            "description": "归属分组 ID；省略或 null 表示未分组。必须属于当前登录用户，否则返回 400。",
+            "example": 3
           }
         }
       },
@@ -833,14 +2466,15 @@
           "shortUrl",
           "shortCode",
           "originalUrl",
-          "expiresAt"
+          "expiresAt",
+          "groupId"
         ],
         "properties": {
           "id": {
             "type": "integer",
             "format": "int64",
             "minimum": 1,
-            "description": "数据库主键，用于启用/停用"
+            "description": "数据库主键，用于启停、删除或查询分析"
           },
           "shortUrl": {
             "type": "string",
@@ -849,8 +2483,9 @@
           },
           "shortCode": {
             "type": "string",
-            "pattern": "^[0-9a-zA-Z]{7}$",
-            "description": "短码，区分大小写"
+            "pattern": "^[A-Za-z0-9_-]{3,16}$",
+            "description": "短码，区分大小写；自动生成时为 7 位 Base62 短码，自定义时等于提交的 customCode",
+            "example": "travel-notes"
           },
           "originalUrl": {
             "type": "string",
@@ -863,6 +2498,13 @@
             "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
             "description": "yyyy-MM-dd HH:mm:ss，无时区；null 表示永久有效",
             "example": "2027-01-01 00:00:00"
+          },
+          "groupId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "所属分组 ID；未分组时为 null",
+            "example": 3
           }
         }
       },
@@ -883,7 +2525,12 @@
           "enabled",
           "expiresAt",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "clickCount",
+          "lastAccessedAt",
+          "groupId",
+          "groupName",
+          "deletedAt"
         ],
         "properties": {
           "id": {
@@ -907,8 +2554,8 @@
           },
           "shortCode": {
             "type": "string",
-            "pattern": "^[0-9a-zA-Z]{7}$",
-            "description": "短码，区分大小写；当前生成长度为 7，可拼接 /s/{shortCode} 访问"
+            "pattern": "^[A-Za-z0-9_-]{3,16}$",
+            "description": "短码，区分大小写；自动生成长度为 7，或使用创建时的自定义后缀；可拼接 /s/{shortCode} 访问"
           },
           "originalUrl": {
             "type": "string",
@@ -937,6 +2584,38 @@
             "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
             "description": "最后修改时间，无时区；格式 yyyy-MM-dd HH:mm:ss",
             "example": "2026-11-02 20:00:00"
+          },
+          "clickCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "累计成功跳转次数（异步点击聚合有短暂延迟）；从未访问时为 0",
+            "example": 3
+          },
+          "lastAccessedAt": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+            "description": "最近一次成功跳转的时间，无时区；从未访问时为 null",
+            "example": "2026-12-24 09:30:00"
+          },
+          "groupId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "minimum": 1,
+            "description": "所属分组 ID；null 表示未分组"
+          },
+          "groupName": {
+            "type": "string",
+            "nullable": true,
+            "description": "所属分组名称；未分组或分组已删除时为 null"
+          },
+          "deletedAt": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
+            "description": "移入回收站的时间；未删除时为 null"
           }
         }
       },
@@ -1026,6 +2705,613 @@
             "description": "true 重新启用，false 停用；必填且不可为 null"
           }
         }
+      },
+      "DeleteLinkResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "description": "固定为 null"
+          }
+        }
+      },
+      "DailyClicks": {
+        "type": "object",
+        "required": [
+          "date",
+          "clicks"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "服务器本地日期",
+            "example": "2026-12-24"
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "当天的成功跳转次数",
+            "example": 7
+          }
+        }
+      },
+      "AnalyticsOverview": {
+        "type": "object",
+        "required": [
+          "totalLinks",
+          "activeLinks",
+          "totalClicks",
+          "clicksInRange",
+          "daily"
+        ],
+        "properties": {
+          "totalLinks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "当前用户的全部短链接数量（含停用、过期）"
+          },
+          "activeLinks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "enabled 为 true 且未过期的短链接数量"
+          },
+          "totalClicks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "全部短链接的累计点击"
+          },
+          "clicksInRange": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "所选时间范围内每天的点击合计"
+          },
+          "daily": {
+            "type": "array",
+            "description": "按日期升序且无缺口，长度等于 days；无点击的日期为 0",
+            "items": {
+              "$ref": "#/components/schemas/DailyClicks"
+            }
+          }
+        }
+      },
+      "LinkAnalytics": {
+        "type": "object",
+        "required": [
+          "linkId",
+          "totalClicks",
+          "clicksInRange",
+          "daily"
+        ],
+        "properties": {
+          "linkId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "短链接数据库主键"
+          },
+          "totalClicks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "该链接的累计点击"
+          },
+          "clicksInRange": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "所选时间范围内每天的点击合计"
+          },
+          "daily": {
+            "type": "array",
+            "description": "按日期升序且无缺口，长度等于 days；无点击的日期为 0",
+            "items": {
+              "$ref": "#/components/schemas/DailyClicks"
+            }
+          }
+        }
+      },
+      "AnalyticsOverviewResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AnalyticsOverview"
+          }
+        }
+      },
+      "LinkAnalyticsResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LinkAnalytics"
+          }
+        }
+      },
+      "LinkGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "sortOrder",
+          "linkCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "分组 ID"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "所属用户 ID"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "分组名称（去掉首尾空白后保存）"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "description": "排序序号，从 0 开始，越小越靠前"
+          },
+          "linkCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "组内未删除的链接数量"
+          },
+          "createdAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+          }
+        }
+      },
+      "GroupRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "分组名称，去除首尾空白后不能为空；同一用户的名称不可重复。",
+            "example": "市场活动"
+          }
+        }
+      },
+      "GroupOrderRequest": {
+        "type": "object",
+        "required": [
+          "groupIds"
+        ],
+        "properties": {
+          "groupIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "按新顺序排列的当前用户全部分组 ID；必须恰好包含当前用户的每个分组一次，否则返回 400。",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": [
+              3,
+              1,
+              2
+            ]
+          }
+        }
+      },
+      "MoveLinkGroupRequest": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true,
+            "description": "目标分组 ID；null 或省略表示移动到未分组。分组必须属于当前用户。",
+            "example": 2
+          }
+        }
+      },
+      "BatchCreateRequest": {
+        "type": "object",
+        "required": [
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "待创建的短链接列表，每一项使用与单条创建相同的规则。",
+            "items": {
+              "$ref": "#/components/schemas/CreateLinkRequest"
+            }
+          }
+        }
+      },
+      "BatchCreateResponse": {
+        "type": "object",
+        "required": [
+          "createdCount",
+          "links"
+        ],
+        "properties": {
+          "createdCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "本次成功创建的条数"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateLinkResponse"
+            },
+            "description": "与请求顺序一致的新建结果；整批成功才返回。"
+          }
+        }
+      },
+      "BreakdownItem": {
+        "type": "object",
+        "required": [
+          "label",
+          "clicks"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "example": "Chrome"
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "example": 4
+          }
+        }
+      },
+      "RecentVisit": {
+        "type": "object",
+        "required": [
+          "linkId",
+          "shortCode",
+          "shortUrl",
+          "originalUrl",
+          "referrer",
+          "device",
+          "browser",
+          "os",
+          "source",
+          "accessedAt"
+        ],
+        "properties": {
+          "linkId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "shortCode": {
+            "type": "string"
+          },
+          "shortUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "originalUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "referrer": {
+            "type": "string",
+            "nullable": true,
+            "description": "来源页面，缺失时为 null"
+          },
+          "device": {
+            "type": "string",
+            "example": "桌面"
+          },
+          "browser": {
+            "type": "string",
+            "example": "Chrome"
+          },
+          "os": {
+            "type": "string",
+            "example": "Windows"
+          },
+          "source": {
+            "type": "string",
+            "example": "github.com"
+          },
+          "accessedAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$"
+          }
+        }
+      },
+      "VisitorInsights": {
+        "type": "object",
+        "required": [
+          "clicksInRange",
+          "uniqueVisitors",
+          "browsers",
+          "operatingSystems",
+          "devices",
+          "sources",
+          "recentVisits"
+        ],
+        "properties": {
+          "clicksInRange": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "所选时间范围内点击数"
+          },
+          "uniqueVisitors": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "按自然日加盐的匿名访客标识去重后的估算访客数"
+          },
+          "browsers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreakdownItem"
+            }
+          },
+          "operatingSystems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreakdownItem"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreakdownItem"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreakdownItem"
+            }
+          },
+          "recentVisits": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/RecentVisit"
+            },
+            "description": "时间最新的最多 20 条访问记录"
+          }
+        }
+      },
+      "LinkGroupResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LinkGroup"
+          }
+        },
+        "description": "成功"
+      },
+      "LinkGroupListResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkGroup"
+            }
+          }
+        },
+        "description": "成功"
+      },
+      "BatchCreateResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/BatchCreateResponse"
+          }
+        },
+        "description": "成功"
+      },
+      "VisitorInsightsResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/VisitorInsights"
+          }
+        },
+        "description": "成功"
+      },
+      "VoidResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "description": "固定为 null"
+          }
+        },
+        "description": "成功"
+      },
+      "PurgeAllResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "1 表示成功"
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "本次彻底删除的短链接数量"
+          }
+        },
+        "description": "成功"
       }
     }
   }
