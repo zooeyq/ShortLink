@@ -1,5 +1,6 @@
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { getCurrentUser, getErrorMessage, login, logout } from '../api/auth'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { getCurrentUser, login, logout } from '../api/auth'
+import { getErrorMessage, isUnauthorized } from '../api/request'
 import type { LoginRequest, LoginUser } from '../types/auth'
 
 /**
@@ -7,8 +8,8 @@ import type { LoginRequest, LoginUser } from '../types/auth'
  * 组件挂载时自动调用 getCurrentUser 检查会话，根据结果决定展示登录表单还是已登录界面。
  * 所有业务异常统一收敛到 errorMessage，由视图层直接绑定展示。
  *
- * @returns 包含响应式状态（form / user / loading / checking / showPassword / errorMessage）、
- *          计算属性 canSubmit 以及方法 submit / signOut 的对象
+ * @returns 包含响应式状态（form / user / loading / checking / showPassword / errorMessage）
+ *          以及方法 submit / signOut 的对象
  */
 export function useLogin() {
   const form = reactive<LoginRequest>({ username: '', password: '' })
@@ -18,27 +19,18 @@ export function useLogin() {
   const showPassword = ref(false)
   const errorMessage = ref('')
 
-  // 表单可提交条件：用户名非空、密码非空、无进行中的请求、登录态检查已完成
-  const canSubmit = computed(() => {
-    return (
-      form.username.trim().length > 0 &&
-      form.password.trim().length > 0 &&
-      !loading.value &&
-      !checking.value
-    )
-  })
-
   // 用户输入时清除之前的错误提示，避免残留旧错误干扰新的提交
   watch([() => form.username, () => form.password], () => {
     errorMessage.value = ''
-  })
+  }, { flush: 'sync' })
 
   // 组件挂载后立即检查服务端登录态（Cookie 是否仍有效），以决定首屏展示
   onMounted(async () => {
     try {
       user.value = await getCurrentUser()
     } catch (error: unknown) {
-      errorMessage.value = getErrorMessage(error)
+      // 首次访问没有会话是正常状态，只有网络或服务异常需要提示。
+      if (!isUnauthorized(error)) errorMessage.value = getErrorMessage(error)
     } finally {
       checking.value = false
     }
@@ -68,6 +60,8 @@ export function useLogin() {
         username: form.username.trim(),
         password: form.password,
       })
+      form.password = ''
+      showPassword.value = false
     } catch (error: unknown) {
       errorMessage.value = getErrorMessage(error)
     } finally {
@@ -75,20 +69,23 @@ export function useLogin() {
     }
   }
 
-  /**
-   * 登出：调用后端 logout 接口清除会话，成功后同步重置前端 user / 密码输入框 / 密码显示开关。
-   */
+  function clearSession(message = '') {
+    user.value = null
+    form.password = ''
+    showPassword.value = false
+    errorMessage.value = message
+  }
+
   async function signOut(): Promise<void> {
     if (loading.value) return
     loading.value = true
     errorMessage.value = ''
     try {
       await logout()
-      user.value = null
-      form.password = ''
-      showPassword.value = false
+      clearSession()
     } catch (error: unknown) {
-      errorMessage.value = getErrorMessage(error)
+      if (isUnauthorized(error)) clearSession()
+      else errorMessage.value = getErrorMessage(error)
     } finally {
       loading.value = false
     }
@@ -101,8 +98,8 @@ export function useLogin() {
     checking,
     showPassword,
     errorMessage,
-    canSubmit,
     submit,
     signOut,
+    clearSession,
   }
 }
