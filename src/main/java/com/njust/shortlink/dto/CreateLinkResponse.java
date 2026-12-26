@@ -17,4 +17,6 @@ public class CreateLinkResponse {
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime expiresAt; // 过期时间
+
+    private Long groupId; // 所属分组 ID
 }

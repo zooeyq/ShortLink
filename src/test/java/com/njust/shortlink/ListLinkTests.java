@@ -46,6 +46,11 @@ class ListLinkTests {
                 assertEquals(TestAccount.ID, userId);
                 return links;
             }
+
+            @Override
+            public int deleteById(Long id, Long userId) {
+                throw new UnsupportedOperationException("Not expected");
+            }
         };
     }
 

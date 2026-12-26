@@ -1,11 +1,18 @@
 package com.njust.shortlink.service.impl;
 
+import com.njust.shortlink.mapper.LinkAccessMapper;
+import com.njust.shortlink.mapper.ClickBatchMapper;
+import com.njust.shortlink.mapper.GroupMapper;
+import com.njust.shortlink.mapper.LinkLifecycleMapper;
 import com.njust.shortlink.mapper.LinkMapper;
+import com.njust.shortlink.cache.LinkCacheService;
+import com.njust.shortlink.dto.ClickEvent;
 import com.njust.shortlink.dto.CreateLinkRequest;
 import com.njust.shortlink.dto.CreateLinkResponse;
 import com.njust.shortlink.pojo.ShortLink;
 import com.njust.shortlink.dto.UpdateLinkRequest;
 import com.njust.shortlink.service.LinkService;
+import com.njust.shortlink.service.ClickEventBuffer;
 import com.njust.shortlink.utils.ShortCodeUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +20,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
@@ -28,10 +37,30 @@ public class LinkServiceImpl implements LinkService {
     @Autowired
     private LinkMapper linkMapper;
 
+    @Autowired
+    private LinkAccessMapper linkAccessMapper;
+
+    @Autowired(required = false)
+    private LinkLifecycleMapper lifecycleMapper;
+
+    @Autowired(required = false)
+    private GroupMapper groupMapper;
+
+    @Autowired(required = false)
+    private LinkCacheService linkCacheService;
+
+    @Autowired(required = false)
+    private ClickEventBuffer clickEventBuffer;
+
+    @Autowired(required = false)
+    private ClickBatchMapper clickBatchMapper;
+
     @Override
     public CreateLinkResponse createLink(CreateLinkRequest request, Long userId) {
-        // 生成短码
-        String shortCode = ShortCodeUtil.generate();
+        String customCode = request.getCustomCode();
+        boolean usesCustomCode = customCode != null;
+        // 自定义短码由用户指定；自动短码则由安全随机数生成。
+        String shortCode = usesCustomCode ? customCode : ShortCodeUtil.generate();
 
         // 构建持久化对象
         ShortLink shortLink = new ShortLink();
@@ -40,9 +69,21 @@ public class LinkServiceImpl implements LinkService {
         shortLink.setOriginalUrl(request.getOriginalUrl());
         shortLink.setEnabled(true);
         shortLink.setExpiresAt(request.getExpiresAt());
+        if (request.getGroupId() != null) {
+            validateGroup(request.getGroupId(), userId);
+            shortLink.setGroupId(request.getGroupId());
+        }
 
-        // 持久化到数据库
-        insertWithRetry(shortLink);
+        // 自定义短码冲突时不改写用户输入，直接返回 409；自动短码冲突则重试。
+        if (usesCustomCode) {
+            try {
+                linkMapper.insert(shortLink);
+            } catch (DuplicateKeyException exception) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "该自定义短码已被占用，请换一个");
+            }
+        } else {
+            insertWithRetry(shortLink);
+        }
         shortCode = shortLink.getShortCode();
         String shortUrl = buildShortUrl(shortCode);
         log.info("Saved short link to database with ID: {}", shortLink.getId());
@@ -54,6 +95,11 @@ public class LinkServiceImpl implements LinkService {
         response.setShortCode(shortCode);
         response.setOriginalUrl(request.getOriginalUrl());
         response.setExpiresAt(request.getExpiresAt());
+        response.setGroupId(request.getGroupId());
+
+        if (linkCacheService != null) {
+            afterCommit(() -> linkCacheService.afterCreate(shortLink));
+        }
 
         log.info("Generated short URL: {}", shortUrl);
         return response;
@@ -61,7 +107,9 @@ public class LinkServiceImpl implements LinkService {
 
     @Override
     public ShortLink getShortLinkByShortCode(String shortCode) {
-        ShortLink shortLink = linkMapper.selectByShortCode(shortCode);
+        ShortLink shortLink = linkCacheService == null
+                ? linkMapper.selectByShortCode(shortCode)
+                : linkCacheService.get(shortCode);
         if (shortLink == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
         }
@@ -95,7 +143,104 @@ public class LinkServiceImpl implements LinkService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
         }
         updated.setShortUrl(buildShortUrl(updated.getShortCode()));
+        if (linkCacheService != null) {
+            afterCommit(() -> linkCacheService.invalidate(updated.getShortCode()));
+        }
         return updated;
+    }
+
+    @Override
+    @Transactional
+    public void deleteLink(Long id, Long userId) {
+        if (id == null || id <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id 必须为正整数");
+        }
+        ShortLink existing = linkMapper.selectById(id, userId);
+        if (existing == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
+        }
+        if (lifecycleMapper != null) {
+            if (lifecycleMapper.softDelete(id, userId, LocalDateTime.now()) == 0) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
+            }
+            if (linkCacheService != null) {
+                afterCommit(() -> linkCacheService.invalidate(existing.getShortCode()));
+            }
+        } else if (linkMapper.deleteById(id, userId) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
+        }
+    }
+
+    @Override
+    @Transactional
+    public ShortLink moveLinkGroup(Long id, Long groupId, Long userId) {
+        if (id == null || id <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id 必须为正整数");
+        }
+        if (linkMapper.selectById(id, userId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
+        }
+        if (groupId != null) {
+            validateGroup(groupId, userId);
+        }
+        if (lifecycleMapper == null || lifecycleMapper.updateGroup(id, userId, groupId) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
+        }
+        ShortLink updated = linkMapper.selectById(id, userId);
+        updated.setShortUrl(buildShortUrl(updated.getShortCode()));
+        return updated;
+    }
+
+    @Override
+    public void recordVisit(Long linkId, String referrer, String userAgent) {
+        linkAccessMapper.insert(
+                linkId,
+                LocalDateTime.now(),
+                truncate(referrer, 512),
+                truncate(userAgent, 512)
+        );
+    }
+
+    @Override
+    public void recordVisit(ClickEvent event) {
+        if (event == null || event.linkId() == null) {
+            return;
+        }
+        if (clickEventBuffer != null) {
+            clickEventBuffer.record(event);
+            return;
+        }
+        if (clickBatchMapper != null) {
+            clickBatchMapper.insertBatch(List.of(event));
+            return;
+        }
+        recordVisit(event.linkId(), event.referrer(), event.userAgent());
+    }
+
+    private void validateGroup(Long groupId, Long userId) {
+        if (groupId <= 0 || groupMapper == null || groupMapper.selectById(groupId, userId) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分组不存在");
+        }
+    }
+
+    private void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) {
+            return value;
+        }
+        return value.substring(0, maxLength);
     }
 
     private String buildShortUrl(String shortCode) {

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.njust.shortlink.mapper.ClickBatchMapper">
+    <insert id="insertBatch">
+        INSERT INTO link_access_log
+            (link_id, accessed_at, referrer, user_agent, visitor_hash, device, browser, os, source)
+        VALUES
+        <foreach collection="events" item="e" separator=",">
+            (#{e.linkId}, #{e.accessedAt}, #{e.referrer}, #{e.userAgent}, #{e.visitorHash},
+             #{e.device}, #{e.browser}, #{e.os}, #{e.source})
+        </foreach>
+    </insert>
+</mapper>

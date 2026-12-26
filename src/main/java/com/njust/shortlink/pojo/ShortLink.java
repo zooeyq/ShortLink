@@ -21,9 +21,20 @@ public class ShortLink {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime expiresAt; //过期时间
 
+    private Long groupId; //所属分组ID，NULL表示未分组
+    private String groupName; //所属分组名称（查询时联表获得）
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime deletedAt; //移入回收站时间
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt; //创建时间
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updatedAt; //最后修改时间
+
+    private Long clickCount = 0L; //累计访问次数
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime lastAccessedAt; //最近一次访问时间
 }

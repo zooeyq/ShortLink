@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.njust.shortlink.mapper.LinkAccessMapper">
+    <insert id="insert">
+        INSERT INTO link_access_log (link_id, accessed_at, referrer, user_agent)
+        VALUES (#{linkId}, #{accessedAt}, #{referrer}, #{userAgent})
+    </insert>
+
+    <select id="countByLinkId" resultType="long">
+        SELECT COUNT(*) FROM link_access_log WHERE link_id = #{linkId}
+    </select>
+
+    <select id="countDailyByUser" resultType="com.njust.shortlink.pojo.DailyClickRow">
+        SELECT DATE(a.accessed_at) AS access_date, COUNT(*) AS clicks
+        FROM link_access_log a
+        INNER JOIN short_link l ON l.id = a.link_id
+        WHERE l.user_id = #{userId} AND l.deleted_at IS NULL AND a.accessed_at &gt;= #{since}
+        GROUP BY DATE(a.accessed_at)
+        ORDER BY access_date
+    </select>
+
+    <select id="countDailyByLink" resultType="com.njust.shortlink.pojo.DailyClickRow">
+        SELECT DATE(accessed_at) AS access_date, COUNT(*) AS clicks
+        FROM link_access_log
+        WHERE link_id = #{linkId} AND accessed_at &gt;= #{since}
+        GROUP BY DATE(accessed_at)
+        ORDER BY access_date
+    </select>
+</mapper>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.njust.shortlink.mapper.LinkLifecycleMapper">
+    <update id="softDelete">
+        UPDATE short_link
+        SET deleted_at = #{deletedAt}
+        WHERE id = #{id} AND user_id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <select id="selectDeleted" resultType="com.njust.shortlink.pojo.ShortLink">
+        SELECT l.id, l.user_id, l.short_code, l.original_url, l.enabled, l.expires_at,
+               l.group_id, g.name AS group_name, l.deleted_at, l.created_at, l.updated_at,
+               (SELECT COUNT(*) FROM link_access_log a WHERE a.link_id = l.id) AS click_count,
+               (SELECT MAX(a.accessed_at) FROM link_access_log a WHERE a.link_id = l.id) AS last_accessed_at
+        FROM short_link l
+        LEFT JOIN link_group g ON g.id = l.group_id AND g.user_id = l.user_id
+        WHERE l.user_id = #{userId} AND l.deleted_at IS NOT NULL
+        ORDER BY l.deleted_at DESC, l.id DESC
+    </select>
+
+    <select id="selectDeletedById" resultType="com.njust.shortlink.pojo.ShortLink">
+        SELECT id, user_id, short_code, original_url, enabled, expires_at, group_id,
+               deleted_at, created_at, updated_at
+        FROM short_link
+        WHERE id = #{id} AND user_id = #{userId} AND deleted_at IS NOT NULL
+    </select>
+
+    <update id="restore">
+        UPDATE short_link
+        SET deleted_at = NULL
+        WHERE id = #{id} AND user_id = #{userId} AND deleted_at IS NOT NULL
+    </update>
+
+    <delete id="purge">
+        DELETE FROM short_link
+        WHERE id = #{id} AND user_id = #{userId} AND deleted_at IS NOT NULL
+    </delete>
+
+    <delete id="purgeAllDeleted">
+        DELETE FROM short_link
+        WHERE user_id = #{userId} AND deleted_at IS NOT NULL
+    </delete>
+
+    <update id="updateGroup">
+        UPDATE short_link
+        SET group_id = #{groupId}
+        WHERE id = #{id} AND user_id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <update id="clearGroup">
+        UPDATE short_link
+        SET group_id = NULL
+        WHERE group_id = #{groupId} AND user_id = #{userId}
+    </update>
+
+    <select id="selectActiveShortCodes" resultType="java.lang.String">
+        SELECT short_code FROM short_link WHERE deleted_at IS NULL
+    </select>
+</mapper>

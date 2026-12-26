@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.njust.shortlink.mapper.AnalyticsInsightsMapper">
+    <select id="countDistinctVisitors" resultType="long">
+        SELECT COUNT(DISTINCT a.visitor_hash)
+        FROM link_access_log a
+        <choose>
+            <when test="linkId != null">
+                WHERE a.link_id = #{linkId}
+            </when>
+            <otherwise>
+                INNER JOIN short_link l ON l.id = a.link_id
+                WHERE l.user_id = #{userId} AND l.deleted_at IS NULL
+            </otherwise>
+        </choose>
+        AND a.accessed_at &gt;= #{since}
+        AND a.visitor_hash IS NOT NULL
+    </select>
+
+    <select id="breakdown" resultType="com.njust.shortlink.dto.BreakdownItem">
+        SELECT label, COUNT(*) AS clicks
+        FROM (
+            SELECT
+            <choose>
+                <when test="dimension == 'browser'">COALESCE(NULLIF(a.browser, ''), '未知')</when>
+                <when test="dimension == 'os'">COALESCE(NULLIF(a.os, ''), '未知')</when>
+                <when test="dimension == 'device'">COALESCE(NULLIF(a.device, ''), '未知')</when>
+                <when test="dimension == 'source'">COALESCE(NULLIF(a.source, ''), '未知')</when>
+                <otherwise>'未知'</otherwise>
+            </choose> AS label
+            FROM link_access_log a
+            <choose>
+                <when test="linkId != null">
+                    WHERE a.link_id = #{linkId}
+                </when>
+                <otherwise>
+                    INNER JOIN short_link l ON l.id = a.link_id
+                    WHERE l.user_id = #{userId} AND l.deleted_at IS NULL
+                </otherwise>
+            </choose>
+            AND a.accessed_at &gt;= #{since}
+        ) grouped
+        GROUP BY label
+        ORDER BY clicks DESC, label ASC
+    </select>
+
+    <select id="recentVisits" resultType="com.njust.shortlink.dto.RecentVisit">
+        SELECT a.link_id, l.short_code, l.original_url, a.referrer, a.device, a.browser,
+               a.os, a.source, a.accessed_at
+        FROM link_access_log a
+        INNER JOIN short_link l ON l.id = a.link_id
+        WHERE l.user_id = #{userId}
+          AND l.deleted_at IS NULL
+          AND a.accessed_at &gt;= #{since}
+        <if test="linkId != null">
+          AND a.link_id = #{linkId}
+        </if>
+        ORDER BY a.accessed_at DESC, a.id DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

@@ -12,9 +12,11 @@ import com.njust.shortlink.service.impl.LinkServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -50,6 +52,11 @@ class CreateLinkTests {
             public java.util.List<ShortLink> selectAll(Long userId) {
                 throw new UnsupportedOperationException("Listing is not expected in create tests");
             }
+
+            @Override
+            public int deleteById(Long id, Long userId) {
+                throw new UnsupportedOperationException("Deleting is not expected in create tests");
+            }
         };
     }
 
@@ -83,6 +90,9 @@ class CreateLinkTests {
         for (String body : new String[]{
                 "{}", "{\"originalUrl\":\"   \"}",
                 "{\"originalUrl\":\"ftp://example.com\"}",
+                "{\"originalUrl\":\"https://example.com\",\"customCode\":\"ab\"}",
+                "{\"originalUrl\":\"https://example.com\",\"customCode\":\"12345678901234567\"}",
+                "{\"originalUrl\":\"https://example.com\",\"customCode\":\"bad code!\"}",
                 "{\"originalUrl\":\"https://example.com\",\"expiresAt\":\"2000-01-01 00:00:00\"}",
                 "{\"originalUrl\":\"https://example.com\",\"expiresAt\":\"invalid\"}", "{"}) {
             mvc().perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
@@ -129,5 +139,47 @@ class CreateLinkTests {
         request.setOriginalUrl("https://example.com");
         assertThrows(DuplicateKeyException.class, () -> service.createLink(request, TestAccount.ID));
         assertEquals(5, attempts.get());
+    }
+
+    @Test
+    void customCodeCollisionReturnsConflictWithoutRetry() {
+        LinkServiceImpl service = new LinkServiceImpl();
+        AtomicInteger attempts = new AtomicInteger();
+        LinkMapper mapper = insertMapper(link -> {
+            attempts.incrementAndGet();
+            throw new DuplicateKeyException("code already used");
+        });
+        ReflectionTestUtils.setField(service, "linkMapper", mapper);
+        ReflectionTestUtils.setField(service, "baseUrl", "http://localhost:8080");
+        CreateLinkRequest request = new CreateLinkRequest();
+        request.setOriginalUrl("https://example.com");
+        request.setCustomCode("launch-2026");
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.createLink(request, TestAccount.ID));
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals("该自定义短码已被占用，请换一个", exception.getReason());
+        assertEquals(1, attempts.get());
+    }
+
+    @Test
+    void persistedCustomCodeIsReturnedInsteadOfGeneratedCode() {
+        LinkServiceImpl service = new LinkServiceImpl();
+        AtomicReference<String> savedCode = new AtomicReference<>();
+        LinkMapper mapper = insertMapper(link -> {
+            savedCode.set(link.getShortCode());
+            link.setId(9L);
+            return 1;
+        });
+        ReflectionTestUtils.setField(service, "linkMapper", mapper);
+        ReflectionTestUtils.setField(service, "baseUrl", "http://localhost:8080");
+        CreateLinkRequest request = new CreateLinkRequest();
+        request.setOriginalUrl("https://example.com/article");
+        request.setCustomCode("launch-2026");
+
+        CreateLinkResponse response = service.createLink(request, TestAccount.ID);
+        assertEquals("launch-2026", savedCode.get());
+        assertEquals("launch-2026", response.getShortCode());
+        assertEquals("http://localhost:8080/s/launch-2026", response.getShortUrl());
     }
 }

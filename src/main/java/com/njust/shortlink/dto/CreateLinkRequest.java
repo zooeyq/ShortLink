@@ -17,7 +17,13 @@ public class CreateLinkRequest {
     @Pattern(regexp = "(?i)^https?://.*", message = "只支持 http 或 https 网址")
     private String originalUrl;
 
+    @Pattern(regexp = "^[A-Za-z0-9_-]{3,16}$", message = "自定义短码需为 3–16 位字母、数字、下划线或连字符")
+    private String customCode;
+
     @Future(message = "过期时间必须晚于当前时间") // 这个注解表示expiresAt字段必须是未来的日期，如果不是则会抛出异常
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") // 这个注解表示expiresAt字段的日期时间格式为"yyyy-MM-dd HH:mm:ss"
     private LocalDateTime expiresAt;
+
+    /** 可选分组 ID，必须属于当前用户；省略或 null 表示未分组。 */
+    private Long groupId;
 }

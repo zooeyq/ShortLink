@@ -1,11 +1,16 @@
 package com.njust.shortlink.controller;
 
+import com.njust.shortlink.dto.BatchCreateRequest;
+import com.njust.shortlink.dto.BatchCreateResponse;
 import com.njust.shortlink.dto.CreateLinkRequest;
 import com.njust.shortlink.dto.CreateLinkResponse;
+import com.njust.shortlink.dto.MoveLinkGroupRequest;
 import com.njust.shortlink.dto.UpdateLinkRequest;
 import com.njust.shortlink.pojo.Result;
 import com.njust.shortlink.pojo.ShortLink;
+import com.njust.shortlink.service.BatchLinkService;
 import com.njust.shortlink.service.LinkService;
+import com.njust.shortlink.service.RateLimitService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,13 +28,35 @@ public class LinkController {
     @Autowired
     private LinkService linkService;
 
+    @Autowired(required = false)
+    private RateLimitService rateLimitService;
+
+    @Autowired(required = false)
+    private BatchLinkService batchLinkService;
+
     @PostMapping("/links")
     public Result<CreateLinkResponse> createLink(@Valid @RequestBody CreateLinkRequest request,
                                                  @RequestAttribute(AuthController.SESSION_USER) AuthController.LoginUser current) {
         Long userId = Long.valueOf(current.id());
+        if (rateLimitService != null) {
+            rateLimitService.checkCreate(userId);
+        }
         CreateLinkResponse response = linkService.createLink(request, userId);
         log.info("Generated short URL: {}", response.getShortUrl());
         return Result.success(response);
+    }
+
+    @PostMapping("/links/batch")
+    public Result<BatchCreateResponse> createBatch(@Valid @RequestBody BatchCreateRequest request,
+                                                     @RequestAttribute(AuthController.SESSION_USER) AuthController.LoginUser current) {
+        if (batchLinkService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "批量创建服务未启用");
+        }
+        Long userId = Long.valueOf(current.id());
+        if (rateLimitService != null) {
+            rateLimitService.checkBatch(userId, request.getLinks().size());
+        }
+        return Result.success(batchLinkService.createBatch(request, userId));
     }
 
     @GetMapping("/links")
@@ -49,5 +76,19 @@ public class LinkController {
         return Result.success(shortLink);
     }
 
+    @DeleteMapping("/links/{id}")
+    public Result<Void> deleteLink(@PathVariable Long id,
+                                   @RequestAttribute(AuthController.SESSION_USER) AuthController.LoginUser current) {
+        if (id <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id 必须为正整数");
+        }
+        linkService.deleteLink(id, Long.valueOf(current.id()));
+        return Result.success();
+    }
 
+    @PatchMapping("/links/{id}/group")
+    public Result<ShortLink> moveLinkGroup(@PathVariable Long id, @Valid @RequestBody MoveLinkGroupRequest request,
+                                           @RequestAttribute(AuthController.SESSION_USER) AuthController.LoginUser current) {
+        return Result.success(linkService.moveLinkGroup(id, request.getGroupId(), Long.valueOf(current.id())));
+    }
 }

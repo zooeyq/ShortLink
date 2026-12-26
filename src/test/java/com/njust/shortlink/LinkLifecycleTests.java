@@ -26,7 +26,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.sql.init.mode=always",
-        "spring.sql.init.schema-locations=classpath:db/test-schema.sql"
+        "spring.sql.init.schema-locations=classpath:db/test-schema.sql",
+        "short-link.cache.enabled=false",
+        "short-link.click-buffer.enabled=false",
+        "short-link.rate-limit.enabled=false"
 })
 class LinkLifecycleTests {
     @Autowired LinkController links;

@@ -17,6 +17,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(loginInterceptor)
-                .addPathPatterns("/api/links", "/api/links/**");
+                .addPathPatterns("/api/links", "/api/links/**", "/api/analytics", "/api/analytics/**",
+                        "/api/groups", "/api/groups/**", "/api/recycle-bin", "/api/recycle-bin/**");
     }
 }

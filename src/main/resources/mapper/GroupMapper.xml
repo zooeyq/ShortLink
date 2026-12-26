@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.njust.shortlink.mapper.GroupMapper">
+    <select id="selectAllByUser" resultType="com.njust.shortlink.pojo.LinkGroup">
+        SELECT g.id, g.user_id, g.name, g.sort_order, g.created_at, g.updated_at,
+               COUNT(l.id) AS link_count
+        FROM link_group g
+        LEFT JOIN short_link l
+               ON l.group_id = g.id AND l.user_id = g.user_id AND l.deleted_at IS NULL
+        WHERE g.user_id = #{userId}
+        GROUP BY g.id, g.user_id, g.name, g.sort_order, g.created_at, g.updated_at
+        ORDER BY g.sort_order ASC, g.id ASC
+    </select>
+
+    <select id="selectById" resultType="com.njust.shortlink.pojo.LinkGroup">
+        SELECT g.id, g.user_id, g.name, g.sort_order, g.created_at, g.updated_at,
+               (SELECT COUNT(*) FROM short_link l
+                 WHERE l.group_id = g.id AND l.user_id = g.user_id AND l.deleted_at IS NULL) AS link_count
+        FROM link_group g
+        WHERE g.id = #{id} AND g.user_id = #{userId}
+    </select>
+
+    <select id="selectByName" resultType="com.njust.shortlink.pojo.LinkGroup">
+        SELECT g.id, g.user_id, g.name, g.sort_order, g.created_at, g.updated_at,
+               (SELECT COUNT(*) FROM short_link l
+                 WHERE l.group_id = g.id AND l.user_id = g.user_id AND l.deleted_at IS NULL) AS link_count
+        FROM link_group g
+        WHERE g.user_id = #{userId} AND g.name = #{name}
+    </select>
+
+    <select id="selectMaxSortOrder" resultType="java.lang.Integer">
+        SELECT MAX(sort_order) FROM link_group WHERE user_id = #{userId}
+    </select>
+
+    <insert id="insert" parameterType="com.njust.shortlink.pojo.LinkGroup"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO link_group (user_id, name, sort_order)
+        VALUES (#{userId}, #{name}, #{sortOrder})
+    </insert>
+
+    <update id="rename">
+        UPDATE link_group SET name = #{name}
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="updateOrder">
+        UPDATE link_group SET sort_order = #{sortOrder}
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM link_group WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+</mapper>

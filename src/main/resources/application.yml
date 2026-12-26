@@ -12,6 +12,39 @@ spring:
     init:
       mode: never
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+      connect-timeout: 500ms
+
+short-link:
+  base-url: ${SHORT_LINK_BASE_URL:http://localhost:8080}
+  cache:
+    enabled: ${SHORT_LINK_CACHE_ENABLED:true}
+    prefix: "sl:link:"
+    redis-ttl: ${SHORT_LINK_CACHE_REDIS_TTL:30m}
+    redis-ttl-jitter: ${SHORT_LINK_CACHE_REDIS_TTL_JITTER:5m}
+    local-max-size: ${SHORT_LINK_CACHE_LOCAL_MAX_SIZE:10000}
+    local-ttl: ${SHORT_LINK_CACHE_LOCAL_TTL:30s}
+    recovery-interval: ${SHORT_LINK_CACHE_RECOVERY_INTERVAL:5s}
+    bloom-key: "sl:bloom:short-codes:v1"
+    bloom-bits: 8388608
+    bloom-hash-count: 7
+  click-buffer:
+    enabled: ${SHORT_LINK_CLICK_BUFFER_ENABLED:true}
+    capacity: 50000
+    batch-size: 500
+    flush-interval-ms: 200
+    shutdown-timeout-ms: 5000
+  rate-limit:
+    enabled: ${SHORT_LINK_RATE_LIMIT_ENABLED:true}
+    window-seconds: 60
+    redirect-limit: ${SHORT_LINK_REDIRECT_LIMIT:3000}
+    create-limit: ${SHORT_LINK_CREATE_LIMIT:120}
+    batch-limit: ${SHORT_LINK_BATCH_LIMIT:100}
+
 mybatis:
   mapper-locations: classpath:mapper/*.xml
   configuration:

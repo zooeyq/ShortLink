@@ -17,4 +17,6 @@ public interface LinkMapper {
     ShortLink selectById(@Param("id") Long id, @Param("userId") Long userId);
 
     int updateEnabled(@Param("id") Long id, @Param("enabled") boolean enabled, @Param("userId") Long userId);
+
+    int deleteById(@Param("id") Long id, @Param("userId") Long userId);
 }
