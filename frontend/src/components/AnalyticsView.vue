@@ -40,6 +40,12 @@ const rankedLinks = computed(() => [...links.value].sort((a, b) => {
 
 const selectedLink = computed(() => links.value.find(link => link.id === props.selectedLinkId) ?? null)
 
+const unavailableLinks = computed(() => {
+  const data = overview.value
+  if (!data) return 0
+  return Math.max(0, data.totalLinks - data.activeLinks)
+})
+
 const emptyTrend = computed(() => {
   const data = overview.value
   if (!data || data.clicksInRange > 0) return { title: '', message: '', action: '' }
@@ -144,7 +150,7 @@ onMounted(() => { hasMounted = true })
     <div v-if="overviewLoading" class="analytics-loading" role="status" aria-label="正在加载访问分析">
       <span class="sr-only">正在加载访问分析…</span>
       <div class="ledger-skeleton" aria-hidden="true">
-        <div v-for="index in 4" :key="index" class="ledger-skeleton-cell">
+        <div v-for="index in 2" :key="index" class="ledger-skeleton-card">
           <span class="skeleton skeleton-line skeleton-kpi-label"></span>
           <span class="skeleton skeleton-line skeleton-kpi-value"></span>
           <span class="skeleton skeleton-line skeleton-kpi-note"></span>
@@ -183,25 +189,32 @@ onMounted(() => { hasMounted = true })
 
     <template v-else-if="overview">
       <dl class="ledger" aria-label="访问概览">
-        <div class="ledger-cell ledger-focus">
-          <dt>近 {{ days }} 天点击</dt>
-          <dd>{{ formatCount(overview.clicksInRange) }}</dd>
-          <span class="ledger-note">所选时间范围</span>
+        <div class="ledger-group ledger-clicks">
+          <dt class="ledger-title">点击数据</dt>
+          <dd class="ledger-primary">
+            <span class="ledger-value">{{ formatCount(overview.clicksInRange) }}</span>
+            <span class="ledger-unit">次点击</span>
+          </dd>
+          <dd class="ledger-meta">
+            <span>近 {{ days }} 天</span>
+            <span class="ledger-sep" aria-hidden="true">·</span>
+            <span>累计 {{ formatCount(overview.totalClicks) }} 次</span>
+          </dd>
         </div>
-        <div class="ledger-cell">
-          <dt>累计点击</dt>
-          <dd>{{ formatCount(overview.totalClicks) }}</dd>
-          <span class="ledger-note">所有访问记录</span>
-        </div>
-        <div class="ledger-cell">
-          <dt>链接总数</dt>
-          <dd>{{ formatCount(overview.totalLinks) }}</dd>
-          <span class="ledger-note">含停用与过期</span>
-        </div>
-        <div class="ledger-cell">
-          <dt>当前可用</dt>
-          <dd>{{ formatCount(overview.activeLinks) }}</dd>
-          <span class="ledger-note">启用且未到期</span>
+        <div class="ledger-group ledger-links">
+          <dt class="ledger-title">链接状态</dt>
+          <dd class="ledger-primary">
+            <span class="ledger-value">{{ formatCount(overview.activeLinks) }}</span>
+            <span class="ledger-ratio">
+              <span class="ledger-slash" aria-hidden="true">/</span>
+              <span class="sr-only">共</span>
+              <span>{{ formatCount(overview.totalLinks) }}</span>
+            </span>
+            <span class="ledger-unit">条可用</span>
+          </dd>
+          <dd class="ledger-meta">
+            {{ formatCount(unavailableLinks) }} 条停用或过期
+          </dd>
         </div>
       </dl>
 
@@ -389,17 +402,21 @@ onMounted(() => { hasMounted = true })
 .range-segments button:hover { color: var(--ink); background: rgb(255 255 255 / 0.65); }
 .range-segments button.active { color: #f7f9ee; font-weight: 650; background: var(--pine-800); box-shadow: 0 4px 9px -7px rgb(16 43 38 / 0.65); }
 
-.ledger { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; margin: 0; overflow: hidden; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sheet); }
-.ledger-cell { position: relative; display: grid; gap: 4px; min-width: 0; padding: 21px 23px 19px; border-left: 1px solid var(--line-soft); }
-.ledger-cell:first-child { border-left: 0; }
-.ledger-cell dt { color: var(--ink-2); font-size: 13px; font-weight: 560; line-height: 1.45; }
-.ledger-cell dd { margin: 3px 0 1px; color: var(--ink); font-size: clamp(29px, 3.3vw, 40px); font-variant-numeric: tabular-nums; font-weight: 690; line-height: 1.15; letter-spacing: -0.035em; }
-.ledger-note { color: var(--muted); font-size: 11px; line-height: 1.5; }
-.ledger-focus { color: #f5f8ef; background: var(--pine-900); border-left-color: transparent; }
-.ledger-focus + .ledger-cell { border-left-color: var(--line-soft); }
-.ledger-focus dt { color: #c7d8cf; }
-.ledger-focus dd { color: var(--lime-bright); }
-.ledger-focus .ledger-note { color: #9db6ab; }
+.ledger { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; margin: 0; }
+.ledger-group { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; min-width: 0; padding: 22px 26px 20px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sheet); }
+.ledger-title { color: var(--ink-2); font-size: 13px; font-weight: 560; line-height: 1.45; }
+.ledger-primary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; align-self: end; margin: 2px 0 0; min-width: 0; }
+.ledger-value { color: var(--ink); font-size: clamp(30px, 3.3vw, 40px); font-variant-numeric: tabular-nums; font-weight: 690; line-height: 1.12; letter-spacing: -0.035em; }
+.ledger-ratio { display: inline-flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: clamp(20px, 2.2vw, 26px); font-variant-numeric: tabular-nums; font-weight: 560; line-height: 1.15; letter-spacing: -0.02em; }
+.ledger-slash { color: #7c9086; font-weight: 400; }
+.ledger-unit { color: var(--ink-2); font-size: 14px; font-weight: 560; line-height: 1.4; }
+.ledger-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; margin: 4px 0 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.5; }
+.ledger-sep { opacity: 0.7; }
+.ledger-clicks { color: #f5f8ef; background: var(--pine-900); border-color: var(--pine-900); box-shadow: 0 14px 28px -24px rgb(16 43 38 / 0.6); }
+.ledger-clicks .ledger-title { color: #c7d8cf; }
+.ledger-clicks .ledger-value { color: var(--lime-bright); font-size: clamp(32px, 3.6vw, 44px); }
+.ledger-clicks .ledger-unit { color: #d7e5dd; }
+.ledger-clicks .ledger-meta { color: #9db6ab; }
 
 .trend-card, .ranking-card, .insight-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .trend-card { padding: clamp(20px, 2.5vw, 29px); }
@@ -459,12 +476,11 @@ onMounted(() => { hasMounted = true })
 .ranking-empty { padding: 18px 0 3px; border-top: 1px solid var(--line-soft); }
 
 .analytics-loading { display: grid; gap: 24px; }
-.ledger-skeleton { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; overflow: hidden; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sheet); }
-.ledger-skeleton-cell { display: grid; gap: 11px; padding: 24px 23px 21px; border-left: 1px solid var(--line-soft); }
-.ledger-skeleton-cell:first-child { border-left: 0; }
-.skeleton-kpi-label { width: 44%; height: 11px; }
-.skeleton-kpi-value { width: 58%; height: 32px; }
-.skeleton-kpi-note { width: 35%; height: 10px; }
+.ledger-skeleton { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
+.ledger-skeleton-card { display: grid; gap: 12px; padding: 24px 26px 22px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sheet); }
+.skeleton-kpi-label { width: 28%; height: 12px; }
+.skeleton-kpi-value { width: 46%; height: 36px; }
+.skeleton-kpi-note { width: 42%; height: 11px; }
 .chart-skeleton { min-height: 330px; padding: 27px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .chart-skeleton-head { display: flex; flex-direction: column; gap: 11px; }
 .chart-skeleton-bars { display: flex; align-items: flex-end; gap: clamp(5px, 1.5vw, 20px); height: 190px; margin-top: 38px; padding-inline: 14px; }
@@ -473,21 +489,15 @@ onMounted(() => { hasMounted = true })
 .analytics-error, .analytics-empty { min-height: 350px; justify-content: center; }
 .analytics-error p, .analytics-empty p { max-width: 440px; }
 
-@media (max-width: 1060px) {
-  .ledger { grid-template-columns: 1fr 1fr; }
-  .ledger-cell:nth-child(3) { border-left: 0; border-top: 1px solid var(--line-soft); }
-  .ledger-cell:nth-child(4) { border-top: 1px solid var(--line-soft); }
-  .ledger-skeleton { grid-template-columns: 1fr 1fr; }
-  .ledger-skeleton-cell:nth-child(3) { border-top: 1px solid var(--line-soft); border-left: 0; }
-  .ledger-skeleton-cell:nth-child(4) { border-top: 1px solid var(--line-soft); }
-}
-
 @media (max-width: 740px) {
   .analytics-page { gap: 20px; }
   .analytics-heading { align-items: flex-start; }
   .range-segments button { min-height: 44px; }
-  .ledger-cell { padding: 17px 17px 15px; }
-  .ledger-cell dd { font-size: 32px; }
+  .ledger, .ledger-skeleton { grid-template-columns: 1fr; gap: 12px; }
+  .ledger-group, .ledger-skeleton-card { padding: 18px 18px 16px; }
+  .ledger-clicks .ledger-value { font-size: 34px; }
+  .ledger-value { font-size: 30px; }
+  .ledger-ratio { font-size: 20px; }
   .trend-card, .ranking-card, .insight-card { padding: 19px 16px; }
   .insight-card { padding-block: 15px 12px; scroll-margin-top: 68px; }
   .trend-head { margin-bottom: 21px; }
@@ -509,10 +519,12 @@ onMounted(() => { hasMounted = true })
 }
 
 @media (max-width: 420px) {
-  .ledger-cell { padding: 15px 14px 14px; }
-  .ledger-cell dt { font-size: 12px; }
-  .ledger-cell dd { font-size: 29px; }
-  .ledger-note { font-size: 10px; }
+  .ledger-group, .ledger-skeleton-card { padding: 16px 15px 15px; }
+  .ledger-title { font-size: 12px; }
+  .ledger-clicks .ledger-value { font-size: 32px; }
+  .ledger-value { font-size: 28px; }
+  .ledger-ratio { font-size: 19px; }
+  .ledger-unit { font-size: 13px; }
   .range-picker { width: 100%; }
   .range-segments { width: 100%; }
   .range-segments button { flex: 1; padding-inline: 6px; }
