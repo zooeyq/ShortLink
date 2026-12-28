@@ -132,14 +132,14 @@ const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 
 </template>
 
 <style scoped>
-.daily-chart { min-width: 0; }
+.daily-chart { min-width: 0; max-width: 100%; }
 .daily-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 13px 15px; padding: 20px; background: #f7f9f2; border: 1px solid var(--line-soft); border-radius: 12px; }
 .daily-empty-icon { display: inline-grid; place-items: center; flex: none; width: 46px; height: 46px; color: var(--pine-700); background: var(--sage-soft); border: 1px solid #d1e0d6; border-radius: 13px; }
 .daily-empty-copy { flex: 1 1 220px; min-width: 0; }
 .daily-empty-copy strong { display: block; color: var(--ink); font-size: 14px; font-weight: 650; line-height: 1.5; }
 .daily-empty-copy p { margin: 4px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.65; }
 .daily-empty-action { flex: none; min-height: 40px; }
-.chart-scroll { overflow-x: auto; padding-bottom: 3px; scrollbar-color: #b8c7bd transparent; scrollbar-width: thin; }
+.chart-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 3px; scrollbar-color: #b8c7bd transparent; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 .chart-inner { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: stretch; padding-top: 5px; }
 .y-axis { position: relative; height: 220px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1; }
 .y-axis span { position: absolute; right: 0; transform: translateY(-50%); }
@@ -155,6 +155,9 @@ const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 
 .bar.zero { background: #bdcbbf; border-radius: 2px; }
 .bar-column:hover .bar:not(.today):not(.zero) { background: var(--pine-900); }
 .x-labels { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: clamp(3px, 0.6vw, 9px); min-height: 26px; margin-top: 8px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.5; text-align: center; white-space: nowrap; }
+.x-labels span { display: flex; justify-content: center; min-width: 0; }
+.x-labels span:first-child { justify-content: flex-start; }
+.x-labels span:last-child { justify-content: flex-end; }
 .x-labels .invisible { visibility: hidden; }
 
 .data-details { margin-top: 17px; border-top: 1px solid var(--line-soft); padding-top: 13px; }

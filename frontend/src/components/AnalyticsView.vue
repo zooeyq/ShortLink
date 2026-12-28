@@ -390,7 +390,7 @@ onMounted(() => { hasMounted = true })
 </template>
 
 <style scoped>
-.analytics-page { display: grid; gap: 24px; min-width: 0; }
+.analytics-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
 
 .analytics-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 28px; flex-wrap: wrap; }
 .heading-copy h1 { margin: 0; color: var(--ink); font-size: clamp(30px, 3.4vw, 36px); font-weight: 680; line-height: 1.18; letter-spacing: -0.04em; }
@@ -418,7 +418,7 @@ onMounted(() => { hasMounted = true })
 .ledger-clicks .ledger-unit { color: #d7e5dd; }
 .ledger-clicks .ledger-meta { color: #9db6ab; }
 
-.trend-card, .ranking-card, .insight-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.trend-card, .ranking-card, .insight-card { min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .trend-card { padding: clamp(20px, 2.5vw, 29px); }
 .trend-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 15px 24px; margin-bottom: 25px; }
 .trend-head h2, .ranking-head h2, .insight-head h2 { margin: 0; color: var(--ink); font-size: 19px; font-weight: 680; line-height: 1.35; letter-spacing: -0.02em; }
@@ -475,7 +475,7 @@ onMounted(() => { hasMounted = true })
 .ranking-error p { display: flex; align-items: center; gap: 7px; margin: 0; }
 .ranking-empty { padding: 18px 0 3px; border-top: 1px solid var(--line-soft); }
 
-.analytics-loading { display: grid; gap: 24px; }
+.analytics-loading { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
 .ledger-skeleton { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
 .ledger-skeleton-card { display: grid; gap: 12px; padding: 24px 26px 22px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sheet); }
 .skeleton-kpi-label { width: 28%; height: 12px; }
