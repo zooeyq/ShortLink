@@ -266,7 +266,7 @@ onUnmounted(() => {
         </div>
 
         <p id="composer-hint" class="composer-hint">
-          自定义后缀为 3–16 位字母、数字、下划线或连字符；留空自动生成 5 位短码。到期时间留空则永久有效。
+          自定义后缀为 3–16 位字母、数字、下划线或连字符；留空自动生成 7 位短码。到期时间留空则永久有效。
         </p>
         <p v-if="formError" class="composer-error" role="alert">
           <Icon name="alert" :size="17" />
