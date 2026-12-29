@@ -4,6 +4,7 @@ import { getRecycleBin, purgeAllRecycleBin, purgeLink, restoreLink } from '../ap
 import { getErrorMessage, isUnauthorized } from '../api/request'
 import type { ShortLink } from '../types/link'
 import { formatCount, formatDateTime } from '../utils/link-format'
+import { matchesLinkSearch } from '../utils/link-remark'
 import Icon from './Icon.vue'
 
 const emit = defineEmits<{ goLinks: []; expired: [] }>()
@@ -26,11 +27,7 @@ let noticeTimer = 0
 const visibleItems = computed(() => {
   const keyword = query.value.trim().toLowerCase()
   if (!keyword) return items.value
-  return items.value.filter(item =>
-    item.shortCode.toLowerCase().includes(keyword) ||
-    item.shortUrl.toLowerCase().includes(keyword) ||
-    item.originalUrl.toLowerCase().includes(keyword),
-  )
+  return items.value.filter(item => matchesLinkSearch(item, keyword))
 })
 const initialLoading = computed(() => loading.value && items.value.length === 0)
 const purgeBusy = computed(() => itemToPurge.value ? busyIds.has(itemToPurge.value.id) : false)
@@ -199,7 +196,7 @@ onUnmounted(() => {
         </div>
         <label class="search-box">
           <Icon name="search" :size="18" />
-          <input v-model="query" type="search" placeholder="搜索短码、短链或原网址" aria-label="搜索回收站"
+          <input v-model="query" type="search" placeholder="搜索备注、短链或原网址" aria-label="搜索回收站"
             autocomplete="off">
           <button v-if="query" class="search-clear" type="button" aria-label="清空搜索" title="清空搜索"
             @click="clearSearch">
@@ -256,6 +253,7 @@ onUnmounted(() => {
           <li v-for="link in visibleItems" :key="link.id" class="bin-row">
             <span class="bin-icon" aria-hidden="true"><Icon name="trash" :size="19" /></span>
             <div class="bin-main">
+              <strong v-if="link.remark" class="bin-remark">{{ link.remark }}</strong>
               <span class="bin-short">{{ displayShortUrl(link) }}</span>
               <a class="bin-original" :href="link.originalUrl" :title="link.originalUrl" target="_blank"
                 rel="noopener noreferrer"><span class="bin-original-text">{{ displayOriginalUrl(link) }}</span><Icon name="arrow-up-right" :size="12" /></a>
@@ -326,6 +324,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.bin-remark {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .recycle-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .row-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; }
 .page-heading h1 { margin: 0; color: var(--ink); font-size: clamp(28px, 3.2vw, 34px); font-weight: 680; line-height: 1.18; letter-spacing: -0.04em; }

@@ -1,13 +1,14 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { getGroups } from '../api/groups'
 import {
-  createLink, createLinks, deleteLink, getLinks, isWebUrl, moveLinkToGroup, updateLinkStatus,
+  createLink, createLinks, deleteLink, getLinks, isWebUrl, moveLinkToGroup, updateLinkRemark, updateLinkStatus,
 } from '../api/links'
 import { getErrorMessage, isUnauthorized } from '../api/request'
 import type {
   BatchCreateResponse, CreateLinkRequest, CreateLinkResponse, LinkGroup, LinkStatus, ShortLink,
 } from '../types/link'
 import { getLinkStatus, statusLabels, toLocalApiDateTime } from '../utils/link-format'
+import { matchesLinkSearch, MAX_REMARK_LENGTH, remarkLength } from '../utils/link-remark'
 
 export type StatusFilter = LinkStatus | 'all'
 export type NoticeTone = 'success' | 'error'
@@ -18,6 +19,7 @@ export function useLinks(onExpired: () => void, initialGroupId: number | null = 
   const links = ref<ShortLink[]>([])
   const groups = ref<LinkGroup[]>([])
   const originalUrl = ref('')
+  const remark = ref('')
   const customCode = ref('')
   const expiresAt = ref('')
   const createGroupId = ref<number | null>(initialGroupId)
@@ -31,6 +33,8 @@ export function useLinks(onExpired: () => void, initialGroupId: number | null = 
   const updating = reactive(new Set<number>())
   const moving = reactive(new Set<number>())
   const deleting = reactive(new Set<number>())
+  const remarkSaving = ref(false)
+  const remarkError = ref('')
   const listError = ref('')
   const formError = ref('')
   const notice = ref('')
@@ -63,9 +67,7 @@ export function useLinks(onExpired: () => void, initialGroupId: number | null = 
     return groupScopedLinks.value.filter((link) => {
       if (statusFilter.value !== 'all' && getLinkStatus(link, now.value) !== statusFilter.value) return false
       if (!keyword) return true
-      return link.shortUrl.toLowerCase().includes(keyword) ||
-        link.shortCode.toLowerCase().includes(keyword) ||
-        link.originalUrl.toLowerCase().includes(keyword)
+      return matchesLinkSearch(link, keyword)
     })
   })
 
@@ -168,10 +170,16 @@ export function useLinks(onExpired: () => void, initialGroupId: number | null = 
       formError.value = '到期时间必须晚于当前时间'
       return
     }
+    const normalizedRemark = remark.value.trim()
+    if (remarkLength(normalizedRemark) > MAX_REMARK_LENGTH) {
+      formError.value = '备注最多 100 个字符'
+      return
+    }
     creating.value = true
     try {
       const created = await createLink({
         originalUrl: url,
+        remark: normalizedRemark || undefined,
         expiresAt: expiresAt.value ? toLocalApiDateTime(expiresAt.value) : null,
         customCode: code || null,
         groupId: createGroupId.value,
@@ -179,6 +187,7 @@ export function useLinks(onExpired: () => void, initialGroupId: number | null = 
       if (session.signal.aborted) return
       createdLink.value = created
       originalUrl.value = ''
+      remark.value = ''
       customCode.value = ''
       expiresAt.value = ''
       query.value = ''
@@ -212,6 +221,30 @@ export function useLinks(onExpired: () => void, initialGroupId: number | null = 
       return false
     } finally {
       creatingBatch.value = false
+    }
+  }
+
+  async function saveRemark(link: ShortLink, draft: string): Promise<boolean> {
+    if (remarkSaving.value || updating.has(link.id) || moving.has(link.id) || deleting.has(link.id)) return false
+    remarkError.value = ''
+    if (remarkLength(draft) > MAX_REMARK_LENGTH) {
+      remarkError.value = '备注最多 100 个字符'
+      return false
+    }
+    remarkSaving.value = true
+    try {
+      const updated = await updateLinkRemark(link.id, draft.trim() || null, session.signal)
+      if (session.signal.aborted) return false
+      const index = links.value.findIndex(row => row.id === link.id)
+      if (index !== -1) links.value[index] = updated
+      if (loading.value) changedDuringLoad.set(link.id, updated)
+      notify(updated.remark ? '备注已保存' : '备注已清空')
+      return true
+    } catch (error) {
+      handleError(error, message => { remarkError.value = message })
+      return false
+    } finally {
+      remarkSaving.value = false
     }
   }
 
@@ -295,7 +328,7 @@ export function useLinks(onExpired: () => void, initialGroupId: number | null = 
 
   return {
     links, groups, visibleLinks, groupScopedLinks, groupFilterId, createGroupId, activeGroup,
-    query, originalUrl, customCode, expiresAt, createdLink, batchResult,
+    query, originalUrl, remark, customCode, expiresAt, createdLink, batchResult, remarkSaving, remarkError, saveRemark,
     loading, creating, creatingBatch, batchError, updating, moving, deleting, listError, formError, notice, noticeTone,
     statusFilter, statusCounts, hasActiveFilters, now,
     reload, loadGroups, create, createBatch, toggle, move, remove, statusOf, notify, groupName, clearFeedback,

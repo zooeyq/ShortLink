@@ -10,6 +10,7 @@ const paths = {
   'arrow-up-right': 'M7 17 17 7 M7 7h10v10',
   calendar: 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M3 10h18M8 3v4m8-4v4',
   copy: 'M11 9h8q2 0 2 2v8q0 2-2 2h-8q-2 0-2-2v-8q0-2 2-2 M15 5q0-2-2-2H5q-2 0-2 2v8q0 2 2 2',
+  edit: 'M4 16 15 5a2.8 2.8 0 0 1 4 4L8 20H4v-4Zm9-9 4 4',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
   refresh: 'M21 4v6h-6 M3 20v-6h6 M4 8a9 9 0 0 1 16-1l1 3 M20 16a9 9 0 0 1-16 1l-1-3',
   check: 'M4 12l5 5L20 6',
