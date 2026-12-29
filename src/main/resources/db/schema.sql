@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS short_link (
         CHARACTER SET ascii COLLATE ascii_bin
         NOT NULL COMMENT '短码，区分大小写',
     original_url TEXT NOT NULL COMMENT '原始网址',
+    remark VARCHAR(100) DEFAULT NULL COMMENT '用途备注',
     enabled TINYINT NOT NULL DEFAULT 1 COMMENT '是否启用：0禁用，1启用',
     expires_at DATETIME DEFAULT NULL COMMENT '过期时间，NULL表示长期有效',
     group_id BIGINT DEFAULT NULL COMMENT '所属分组ID，NULL表示未分组',
@@ -128,6 +129,16 @@ CREATE TABLE IF NOT EXISTS link_access_log (
   COMMENT = '短链接访问记录表';
 
 -- 从第一版数据库原地升级：补齐分组、回收站和访问画像字段。
+SET @add_remark_sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'short_link' AND COLUMN_NAME = 'remark') = 0,
+    'ALTER TABLE short_link ADD COLUMN remark VARCHAR(100) DEFAULT NULL COMMENT ''用途备注''',
+    'SELECT 1'
+);
+PREPARE add_remark_stmt FROM @add_remark_sql;
+EXECUTE add_remark_stmt;
+DEALLOCATE PREPARE add_remark_stmt;
+
 SET @add_group_id_sql = IF(
     (SELECT COUNT(*) FROM information_schema.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'short_link' AND COLUMN_NAME = 'group_id') = 0,

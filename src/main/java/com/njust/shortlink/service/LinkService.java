@@ -6,6 +6,8 @@ import com.njust.shortlink.dto.ClickEvent;
 import com.njust.shortlink.pojo.ShortLink;
 import com.njust.shortlink.dto.UpdateLinkRequest;
 
+import tools.jackson.databind.JsonNode;
+
 import java.util.List;
 
 public interface LinkService {
@@ -16,6 +18,8 @@ public interface LinkService {
     List<ShortLink> listShortLinks(Long userId);
 
     ShortLink updateLinkStatus(Long id, UpdateLinkRequest request, Long userId);
+
+    ShortLink updateLinkRemark(Long id, JsonNode remark, Long userId);
 
     void deleteLink(Long id, Long userId);
 

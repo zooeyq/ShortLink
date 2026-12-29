@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
+import tools.jackson.databind.JsonNode;
 import org.hibernate.validator.constraints.URL;
 
 import java.time.LocalDateTime;
@@ -26,4 +27,6 @@ public class CreateLinkRequest {
 
     /** 可选分组 ID，必须属于当前用户；省略或 null 表示未分组。 */
     private Long groupId;
+
+    private JsonNode remark;
 }

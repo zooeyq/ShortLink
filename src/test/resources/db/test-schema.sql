@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS short_link (
     user_id BIGINT NOT NULL,
     short_code VARCHAR(16) NOT NULL UNIQUE,
     original_url TEXT NOT NULL,
+    remark VARCHAR(100) DEFAULT NULL,
     enabled TINYINT NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
     expires_at TIMESTAMP,
     group_id BIGINT,

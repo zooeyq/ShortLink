@@ -35,7 +35,7 @@ public class RecycleBinService {
         String needle = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         return links.stream()
                 .filter(link -> needle.isEmpty() || contains(link.getShortCode(), needle)
-                        || contains(link.getOriginalUrl(), needle) || contains(link.getGroupName(), needle))
+                        || contains(link.getRemark(), needle) || contains(link.getOriginalUrl(), needle) || contains(link.getGroupName(), needle))
                 .peek(this::fillShortUrl)
                 .toList();
     }

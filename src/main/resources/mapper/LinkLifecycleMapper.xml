@@ -9,7 +9,7 @@
     </update>
 
     <select id="selectDeleted" resultType="com.njust.shortlink.pojo.ShortLink">
-        SELECT l.id, l.user_id, l.short_code, l.original_url, l.enabled, l.expires_at,
+        SELECT l.id, l.user_id, l.short_code, l.original_url, l.remark, l.enabled, l.expires_at,
                l.group_id, g.name AS group_name, l.deleted_at, l.created_at, l.updated_at,
                (SELECT COUNT(*) FROM link_access_log a WHERE a.link_id = l.id) AS click_count,
                (SELECT MAX(a.accessed_at) FROM link_access_log a WHERE a.link_id = l.id) AS last_accessed_at
@@ -41,6 +41,13 @@
         DELETE FROM short_link
         WHERE user_id = #{userId} AND deleted_at IS NOT NULL
     </delete>
+
+    <update id="updateRemark">
+        UPDATE short_link
+        SET remark = #{remark,jdbcType=VARCHAR}
+        WHERE id = #{id} AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
 
     <update id="updateGroup">
         UPDATE short_link

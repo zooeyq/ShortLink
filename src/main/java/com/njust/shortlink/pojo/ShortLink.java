@@ -13,6 +13,8 @@ public class ShortLink {
 
     private String shortCode;  //短链接唯一标识
 
+    private String remark;
+
     private String originalUrl; //原网址
 
     private Boolean enabled; //是否启用

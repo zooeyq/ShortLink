@@ -5,7 +5,7 @@
 ## 概览
 
 - 服务地址：`http://localhost:8080`（本地）；前端开发地址为 `http://localhost:5173`。
-- **17 条路径、22 个操作**：认证 3、短链接 6、分组 5、回收站 4、分析 3、公开跳转 1。需要登录的接口为 `/api/links/**`、`/api/groups/**`、`/api/recycle-bin/**`、`/api/analytics/**`；`/api/auth/login` 与 `/api/auth/me` 遵循各自的会话约定，公开接口只有 `GET /s/{shortCode}`。
+- **18 条路径、23 个操作**：认证 3、短链接 7、分组 5、回收站 4、分析 3、公开跳转 1。需要登录的接口为 `/api/links/**`、`/api/groups/**`、`/api/recycle-bin/**`、`/api/analytics/**`；`/api/auth/login` 与 `/api/auth/me` 遵循各自的会话约定，公开接口只有 `GET /s/{shortCode}`。
 - 成功响应统一为 `{ "code": 1, "msg": "success", "data": ... }`，失败响应为 `{ "code": 0, "msg": "错误说明", "data": null }`。状态码与错误说明一起表达原因，前端可以显示 `msg`。
 - 日期时间使用 `yyyy-MM-dd HH:mm:ss`，无时区，以服务器本地时间解释；统计日期使用 `yyyy-MM-dd`。所有写操作的归属来自会话，不从请求体接收 `userId`。
 
@@ -74,11 +74,19 @@
 - 新分组追加到末尾，`sortOrder` 为当前最大值 + 1（第一条为 0）。重排遇到列表已变化或不完整时返回 400 `分组列表已变化，请刷新后重试`，前端需要重新加载分组再试。
 - 删除分组时先清理链接引用再删行，两步在同一事务中；旧版本只有一个分组时也按相同流程处理。
 
+## 链接备注
+
+单条创建可选传 `remark`，例如 `{"originalUrl":"https://example.com","remark":"公众号推广"}`。每条短链独立保存备注。管理端创建、列表及返回最新链接记录的接口均返回 `remark`（字符串或 `null`）。
+
+`PATCH /api/links/{id}/remark` 更新当前账号的未删除链接。例如提交 `{"remark":"客户问卷"}`，成功后 `data` 返回完整链接记录。提交 `{"remark":null}` 或空白字符串可清空。去除首尾空白后限制 100 个 Unicode 码点，缺失字段、类型错误或超长返回 400，未登录返回 401，目标不存在、已回收或属于其他账号时返回 404。回收和恢复保留备注。
+
+现有库在启动新版本前执行 `src/main/resources/db/schema.sql`，检查 `short_link.remark` 为 `VARCHAR(100) NULL`。旧记录保留空值。应用回退时保留新列及备注数据。
+
 ## 回收站
 
 | 功能 | 方法及路径 | 说明 |
 | --- | --- | --- |
-| 查看回收站 | `GET /api/recycle-bin?keyword=...` | 当前用户所有带 `deletedAt` 的链接（含 `shortUrl`、`groupId`、`groupName`、`clickCount`），按删除时间倒序；`keyword` 可选，服务端对短码、原网址、分组名忽略大小写包含匹配；前端也会即时过滤 |
+| 查看回收站 | `GET /api/recycle-bin?keyword=...` | 当前用户所有带 `deletedAt` 的链接（含 `shortUrl`、`groupId`、`groupName`、`clickCount`），按删除时间倒序；`keyword` 可选，服务端对短码、原网址、备注、分组名忽略大小写包含匹配；前端也会即时过滤 |
 | 恢复 | `POST /api/recycle-bin/{id}/restore` | 清空 `deletedAt` 并重新加入 Bloom/缓存，返回恢复后的 `ShortLink`；是否启用、是否过期、原过期时间及分组保持删除前状态 |
 | 彻底删除一条 | `DELETE /api/recycle-bin/{id}` | 只允许删除自己在回收站中的记录；物理删除 `short_link`，外键级联删除其 `link_access_log`，并使短码缓存失效 |
 | 清空回收站 | `DELETE /api/recycle-bin` | 单事务删除当前用户所有已删除链接，返回物理删除条数（整数）；逐条使短码缓存失效 |

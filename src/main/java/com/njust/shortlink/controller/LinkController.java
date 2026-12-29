@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import tools.jackson.databind.JsonNode;
+
 import java.util.List;
 
 @RequestMapping("/api")
@@ -74,6 +76,15 @@ public class LinkController {
         }
         ShortLink shortLink = linkService.updateLinkStatus(id, request, userId);
         return Result.success(shortLink);
+    }
+
+    @PatchMapping("/links/{id}/remark")
+    public Result<ShortLink> updateLinkRemark(@PathVariable Long id, @RequestBody JsonNode request,
+                                             @RequestAttribute(AuthController.SESSION_USER) AuthController.LoginUser current) {
+        if (!request.isObject() || !request.has("remark")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请提供 remark 字段");
+        }
+        return Result.success(linkService.updateLinkRemark(id, request.get("remark"), Long.valueOf(current.id())));
     }
 
     @DeleteMapping("/links/{id}")

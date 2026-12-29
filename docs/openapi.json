@@ -1350,6 +1350,128 @@
         }
       }
     },
+    "/api/links/{id}/remark": {
+      "patch": {
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "短链接管理"
+        ],
+        "operationId": "updateLinkRemark",
+        "summary": "修改短链备注",
+        "description": "需登录。只允许修改自己的未删除短链接。去除首尾空白后最多 100 个 Unicode 码点，空白或 null 清空备注。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "数据库主键，不是短码；必须为正整数",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 12
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "remark"
+                ],
+                "properties": {
+                  "remark": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 100,
+                    "example": "公众号推广"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "返回最新链接记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "无效请求体、备注或 id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "备注最多 100 个字符",
+                  "data": null
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "短链接不存在、已移入回收站或不属于当前用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "短链接不存在",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录、会话失效或会话中无登录用户",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "请先登录",
+                  "data": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "数据库故障或其他服务器内部异常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                },
+                "example": {
+                  "code": 0,
+                  "msg": "服务器内部错误，请稍后重试",
+                  "data": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/groups": {
       "get": {
         "security": [
@@ -2456,6 +2578,12 @@
             "minimum": 1,
             "description": "归属分组 ID；省略或 null 表示未分组。必须属于当前登录用户，否则返回 400。",
             "example": 3
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "example": "公众号推广"
           }
         }
       },
@@ -2505,6 +2633,12 @@
             "nullable": true,
             "description": "所属分组 ID；未分组时为 null",
             "example": 3
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "example": "公众号推广"
           }
         }
       },
@@ -2616,6 +2750,12 @@
             "nullable": true,
             "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$",
             "description": "移入回收站的时间；未删除时为 null"
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "example": "公众号推广"
           }
         }
       },

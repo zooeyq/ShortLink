@@ -123,7 +123,8 @@ public class LinkCacheService {
                 degrade(exception);
             }
         }
-        localCache.put(shortCode, link);
+        // Keep owner-only notes out of the redirect cache.
+        localCache.put(shortCode, link.getRemark() == null ? link : decode(encode(link)));
         // 若恰好在写入期间恢复成功，恢复流程已经清理本地缓存；不要留下只在降级时使用的副本。
         if (redisEnabled) {
             localCache.invalidate(shortCode);

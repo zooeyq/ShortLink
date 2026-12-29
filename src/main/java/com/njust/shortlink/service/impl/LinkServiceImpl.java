@@ -25,6 +25,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
+import tools.jackson.databind.JsonNode;
+
 import java.util.List;
 
 @Slf4j
@@ -57,6 +59,7 @@ public class LinkServiceImpl implements LinkService {
 
     @Override
     public CreateLinkResponse createLink(CreateLinkRequest request, Long userId) {
+        String remark = normalizeRemark(request.getRemark());
         String customCode = request.getCustomCode();
         boolean usesCustomCode = customCode != null;
         // 自定义短码由用户指定；自动短码则由安全随机数生成。
@@ -67,6 +70,7 @@ public class LinkServiceImpl implements LinkService {
         shortLink.setUserId(userId);
         shortLink.setShortCode(shortCode);
         shortLink.setOriginalUrl(request.getOriginalUrl());
+        shortLink.setRemark(remark);
         shortLink.setEnabled(true);
         shortLink.setExpiresAt(request.getExpiresAt());
         if (request.getGroupId() != null) {
@@ -94,6 +98,7 @@ public class LinkServiceImpl implements LinkService {
         response.setShortUrl(shortUrl);
         response.setShortCode(shortCode);
         response.setOriginalUrl(request.getOriginalUrl());
+        response.setRemark(remark);
         response.setExpiresAt(request.getExpiresAt());
         response.setGroupId(request.getGroupId());
 
@@ -147,6 +152,35 @@ public class LinkServiceImpl implements LinkService {
             afterCommit(() -> linkCacheService.invalidate(updated.getShortCode()));
         }
         return updated;
+    }
+
+    @Override
+    @Transactional
+    public ShortLink updateLinkRemark(Long id, JsonNode remark, Long userId) {
+        if (id == null || id <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id 必须为正整数");
+        }
+        lifecycleMapper.updateRemark(id, normalizeRemark(remark), userId);
+        ShortLink updated = linkMapper.selectById(id, userId);
+        if (updated == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "短链接不存在");
+        }
+        updated.setShortUrl(buildShortUrl(updated.getShortCode()));
+        return updated;
+    }
+
+    private static String normalizeRemark(JsonNode value) {
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (!value.isString()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "备注必须为字符串或 null");
+        }
+        String remark = value.asString().replaceAll("(?U)^\\s+|\\s+$", "");
+        if (remark.codePointCount(0, remark.length()) > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "备注最多 100 个字符");
+        }
+        return remark.isEmpty() ? null : remark;
     }
 
     @Override

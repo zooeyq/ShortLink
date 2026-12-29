@@ -105,6 +105,41 @@ class LinkLifecycleTests {
     }
 
     @Test
+    void ownerCanEditAndClearRemarkWhileOtherUsersAndRedirectCannotReadIt() throws Exception {
+        mvc.perform(post("/api/links").contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
+                        .content("{\"originalUrl\":\"https://example.com\",\"remark\":\"  公众号推广  \"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.remark").value("公众号推广"));
+        ShortLink link = service.listShortLinks(TestAccount.ID).get(0);
+        assertEquals("公众号推广", link.getRemark());
+        String path = "/api/links/" + link.getId() + "/remark";
+        var other = new AuthController.LoginUser("2", "other", "另一个用户");
+        mvc.perform(patch(path).contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, other).content("{\"remark\":null}"))
+                .andExpect(status().isNotFound());
+        for (String invalid : new String[]{"{}", "{\"remark\":1}", "{\"remark\":\"" + "汉".repeat(101) + "\"}"}) {
+            mvc.perform(patch(path).contentType(MediaType.APPLICATION_JSON)
+                            .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()).content(invalid))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/s/" + link.getShortCode()))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "https://example.com"))
+                .andExpect(content().string(""));
+        String boundary = "汉".repeat(100);
+        mvc.perform(patch(path).contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
+                        .content("{\"remark\":\"" + boundary + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.remark").value(boundary))
+                .andExpect(jsonPath("$.data.clickCount").value(1));
+        mvc.perform(patch(path).contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()).content("{\"remark\":null}"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertNull(service.listShortLinks(TestAccount.ID).get(0).getRemark());
+    }
+
+    @Test
     void databaseRejectsLinksWithoutCreator() {
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                 () -> jdbc.update("INSERT INTO short_link(short_code,original_url,enabled) VALUES ('noowner','https://example.com',1)"));

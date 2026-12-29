@@ -165,14 +165,20 @@ class MartinFeatureTests {
                 .andExpect(status().isBadRequest());
 
         long id = jdbc.queryForObject("SELECT id FROM short_link WHERE short_code='batch-a1'", Long.class);
+        mvc.perform(patch("/api/links/" + id + "/remark").contentType(MediaType.APPLICATION_JSON)
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())
+                        .content("{\"remark\":\"Quarterly campaign\"}"))
+                .andExpect(status().isOk());
         mvc.perform(get("/s/batch-a1").header("User-Agent", CHROME)).andExpect(status().isFound());
         mvc.perform(delete("/api/links/" + id).requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
                 .andExpect(status().isOk());
         mvc.perform(get("/s/batch-a1")).andExpect(status().isNotFound());
         mvc.perform(get("/api/analytics/links/" + id + "?days=7")
                         .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser())).andExpect(status().isNotFound());
-        mvc.perform(get("/api/recycle-bin").requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
+        mvc.perform(get("/api/recycle-bin").param("keyword", "CAMPAIGN")
+                        .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].remark").value("Quarterly campaign"))
                 .andExpect(jsonPath("$.data[0].shortCode").value("batch-a1"))
                 .andExpect(jsonPath("$.data[0].deletedAt").isNotEmpty())
                 .andExpect(jsonPath("$.data[0].clickCount").value(1));
@@ -186,7 +192,8 @@ class MartinFeatureTests {
 
         mvc.perform(post("/api/recycle-bin/" + id + "/restore")
                         .requestAttr(AuthController.SESSION_USER, TestAccount.loginUser()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.shortCode").value("batch-a1"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.shortCode").value("batch-a1"))
+                .andExpect(jsonPath("$.data.remark").value("Quarterly campaign"));
         mvc.perform(get("/s/batch-a1").header("User-Agent", CHROME)).andExpect(status().isFound());
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM link_access_log WHERE link_id=?", Integer.class, id));
 

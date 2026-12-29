@@ -25,6 +25,8 @@ public interface LinkLifecycleMapper {
 
     int purgeAllDeleted(@Param("userId") Long userId);
 
+    int updateRemark(@Param("id") Long id, @Param("remark") String remark, @Param("userId") Long userId);
+
     int updateGroup(@Param("id") Long id, @Param("userId") Long userId,
                     @Param("groupId") Long groupId);
 
