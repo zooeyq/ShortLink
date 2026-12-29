@@ -224,19 +224,20 @@ img { max-width: 100%; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  color: #25543e;
+  padding: 4px 9px;
+  color: #1f5039;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 630;
   line-height: 1.2;
   white-space: nowrap;
-  background: #eaf4eb;
+  background: #e6f3e8;
+  border: 1px solid #c6e0cb;
   border-radius: 7px;
 }
 
-.status-dot { width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
-.status-inactive { color: #5f6662; background: #edf0eb; }
-.status-expired { color: #82551a; background: #fff1d8; }
+.status-dot { width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+.status-inactive { color: #525d58; background: #ecefe9; border-color: #d6dcd4; }
+.status-expired { color: #7e4611; background: #ffefd6; border-color: #edd0a1; }
 
 /* Loading and empty-state primitives shared by the views. */
 .spinner {
@@ -309,6 +310,14 @@ img { max-width: 100%; }
 @keyframes skeleton-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.46; }
+}
+
+@media (max-width: 900px) {
+  .secondary-button,
+  .danger-button,
+  .text-button,
+  .text-action { min-height: 44px; }
+  .icon-button { min-width: 44px; min-height: 44px; }
 }
 
 @media (max-width: 600px) {

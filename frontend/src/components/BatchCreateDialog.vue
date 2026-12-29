@@ -121,7 +121,7 @@ onUnmounted(() => {
       <footer class="dialog-actions">
         <button class="secondary-button" type="button" :disabled="busy" @click="close">取消</button>
         <button class="primary-button" type="submit" :disabled="busy || !lines.length">
-          <span v-if="busy" class="spinner spinner-small-light" aria-hidden="true"></span>
+          <span v-if="busy" class="spinner spinner-small" aria-hidden="true"></span>
           <Icon v-else name="list" :size="17" />
           {{ busy ? '正在生成…' : lines.length ? `生成 ${lines.length} 条短链` : '生成短链' }}
         </button>
@@ -145,7 +145,7 @@ onUnmounted(() => {
 .field label span { margin-left: 5px; color: var(--muted); font-size: 12px; font-weight: 450; }
 .field textarea { width: 100%; min-height: 142px; padding: 12px 13px; resize: vertical; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.65; background: #fff; border: 1px solid #bdcbc4; border-radius: 10px; outline: none; }
 .field textarea:focus, .select-control:focus-within, .date-control:focus-within { border-color: var(--pine-700); box-shadow: 0 0 0 3px rgb(26 84 71 / 0.14); }
-.field textarea::placeholder { color: #8d9d95; opacity: 1; }
+.field textarea::placeholder { color: var(--placeholder); opacity: 1; }
 .field-count { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .batch-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .select-control, .date-control { display: flex; align-items: center; min-height: 44px; color: var(--ink-2); background: #fff; border: 1px solid #c7d3cc; border-radius: 9px; transition: border-color 150ms ease, box-shadow 150ms ease; }
@@ -159,6 +159,11 @@ onUnmounted(() => {
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 9px; margin-top: 2px; }
 .dialog-actions .secondary-button, .dialog-actions .primary-button { min-height: 43px; padding-inline: 17px; }
 
+@media (max-width: 900px) {
+  .dialog-close { width: 44px; height: 44px; }
+  .dialog-actions .secondary-button, .dialog-actions .primary-button { min-height: 44px; }
+}
+
 @media (max-width: 600px) {
   .batch-head { padding: 20px 18px 16px; }
   .batch-form { padding: 18px; }
@@ -166,8 +171,6 @@ onUnmounted(() => {
   .field textarea { font-size: 16px; }
   .select-control, .date-control, .date-control input { min-height: 46px; }
   .select-control select { height: 44px; }
-  .dialog-close { width: 44px; height: 44px; }
   .batch-head p { font-size: 12px; }
-  .dialog-actions .secondary-button, .dialog-actions .primary-button { min-height: 44px; }
 }
 </style>

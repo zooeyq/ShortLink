@@ -52,7 +52,8 @@ const chartLabel = computed(() => {
   return `${period}每日访问柱状图：共 ${total.value} 次点击，单日最高 ${maxClicks.value} 次`
 })
 
-const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 ? '720px' : '980px')
+const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 ? '680px' : '920px')
+const densityClass = computed(() => (props.days === 90 ? 'is-90' : props.days === 30 ? 'is-30' : ''))
 </script>
 
 <template>
@@ -87,7 +88,7 @@ const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 
             <div class="grid-lines" aria-hidden="true">
               <span v-for="index in 3" :key="index"></span>
             </div>
-            <div class="bars" :style="{ '--columns': daily.length }" aria-hidden="true">
+            <div class="bars" :class="densityClass" :style="{ '--columns': daily.length }" aria-hidden="true">
               <div
                 v-for="item in daily"
                 :key="item.date"
@@ -101,7 +102,7 @@ const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 
                 ></span>
               </div>
             </div>
-            <div class="x-labels" :style="{ '--columns': daily.length }" aria-hidden="true">
+            <div class="x-labels" :class="densityClass" :style="{ '--columns': daily.length }" aria-hidden="true">
               <span v-for="(item, index) in daily" :key="item.date" :class="{ invisible: !showLabel(index) }">
                 {{ shortDate(item.date) }}
               </span>
@@ -110,23 +111,26 @@ const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 
         </div>
       </div>
 
-      <details class="data-details">
-        <summary>查看每日数据表</summary>
-        <div class="data-table-wrap">
-          <table>
-            <caption class="sr-only">近 {{ days }} 天每日点击数据</caption>
-            <thead>
-              <tr><th scope="col">日期</th><th scope="col">点击</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in daily" :key="item.date">
-                <th scope="row">{{ item.date }}</th>
-                <td>{{ formatCount(item.clicks) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <div class="chart-foot">
+        <details class="data-details">
+          <summary>查看每日数据表</summary>
+          <div class="data-table-wrap">
+            <table>
+              <caption class="sr-only">近 {{ days }} 天每日点击数据</caption>
+              <thead>
+                <tr><th scope="col">日期</th><th scope="col">点击</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in daily" :key="item.date">
+                  <th scope="row">{{ item.date }}</th>
+                  <td>{{ formatCount(item.clicks) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <span v-if="days > 7" class="scroll-hint">左右滑动查看完整区间</span>
+      </div>
     </template>
   </div>
 </template>
@@ -147,22 +151,28 @@ const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 
 .grid-lines { position: absolute; inset: 0 0 auto; z-index: 0; display: flex; flex-direction: column; justify-content: space-between; height: 220px; pointer-events: none; }
 .grid-lines span { display: block; width: 100%; border-top: 1px dashed #dce6dd; }
 .grid-lines span:last-child { border-top-style: solid; border-top-color: #b9cbc0; }
-.bars { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); align-items: end; gap: clamp(3px, 0.6vw, 9px); height: 220px; }
+.bars { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); align-items: end; gap: clamp(4px, 0.8vw, 10px); height: 220px; }
+.bars.is-30 { gap: 3px; }
+.bars.is-90 { gap: 2px; }
 .bar-column { display: flex; align-items: flex-end; justify-content: center; height: 100%; min-width: 0; border-radius: 6px 6px 0 0; }
 .bar-column:hover { background: linear-gradient(to top, rgb(26 84 71 / 0.06), transparent 58%); }
 .bar { display: block; width: min(100%, 36px); min-height: 2px; background: var(--pine-700); border-radius: 4px 4px 1px 1px; transition: background-color 140ms ease; }
 .bar.today { background: var(--orange); }
 .bar.zero { background: #bdcbbf; border-radius: 2px; }
 .bar-column:hover .bar:not(.today):not(.zero) { background: var(--pine-900); }
-.x-labels { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: clamp(3px, 0.6vw, 9px); min-height: 26px; margin-top: 8px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.5; text-align: center; white-space: nowrap; }
+.x-labels { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: clamp(4px, 0.8vw, 10px); min-height: 24px; margin-top: 7px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.45; text-align: center; white-space: nowrap; }
+.x-labels.is-30 { gap: 3px; }
+.x-labels.is-90 { gap: 2px; }
 .x-labels span { display: flex; justify-content: center; min-width: 0; }
 .x-labels span:first-child { justify-content: flex-start; }
 .x-labels span:last-child { justify-content: flex-end; }
 .x-labels .invisible { visibility: hidden; }
 
-.data-details { margin-top: 17px; border-top: 1px solid var(--line-soft); padding-top: 13px; }
+.chart-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.data-details { flex: 1; min-width: 0; }
 .data-details summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--ink-2); font-size: 12px; font-weight: 560; border-radius: 6px; cursor: pointer; }
 .data-details summary:hover { color: var(--pine-900); }
+.scroll-hint { display: none; flex: none; padding-top: 12px; color: var(--muted); font-size: 11px; line-height: 1.4; white-space: nowrap; }
 .data-table-wrap { max-height: 220px; margin-top: 8px; overflow: auto; border: 1px solid var(--line-soft); border-radius: 8px; }
 .data-table-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; text-align: left; }
 .data-table-wrap th, .data-table-wrap td { padding: 7px 12px; border-bottom: 1px solid var(--line-soft); }
@@ -170,9 +180,15 @@ const chartMinWidth = computed(() => props.days === 7 ? '0' : props.days === 30 
 .data-table-wrap thead th { position: sticky; top: 0; color: var(--muted); font-size: 11px; font-weight: 600; background: #f8faf6; }
 .data-table-wrap td { text-align: right; }
 
+@media (max-width: 960px) {
+  .scroll-hint { display: inline-block; }
+}
+
 @media (max-width: 740px) {
   .daily-empty { align-items: flex-start; padding: 16px; }
   .daily-empty-action { min-height: 44px; margin-left: 59px; }
+  .y-axis, .grid-lines, .bars { height: 170px; }
+  .chart-foot { margin-top: 8px; padding-top: 6px; }
   .data-details summary { min-height: 44px; }
 }
 </style>

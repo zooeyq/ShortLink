@@ -222,8 +222,10 @@ onUnmounted(() => {
               <div class="group-identity">
                 <span class="group-icon" aria-hidden="true"><Icon name="folder" :size="20" /></span>
                 <div class="group-text">
-                  <h3>{{ group.name }}</h3>
-                  <p>{{ group.linkCount ? `${formatCount(group.linkCount)} 条短链接` : '还没有短链接' }}</p>
+                  <h3 :title="group.name">{{ group.name }}</h3>
+                  <p class="group-count" :class="{ empty: !group.linkCount }">
+                    {{ group.linkCount ? `${formatCount(group.linkCount)} 条短链接` : '还没有短链接' }}
+                  </p>
                 </div>
               </div>
               <div class="group-actions">
@@ -304,26 +306,26 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.groups-page { display: grid; gap: 30px; }
-.page-heading h1 { margin: 0; color: var(--ink); font-size: clamp(30px, 3.4vw, 36px); font-weight: 680; line-height: 1.18; letter-spacing: -0.04em; }
-.page-heading p { margin: 8px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.65; }
+.groups-page { display: grid; gap: 24px; }
+.page-heading h1 { margin: 0; color: var(--ink); font-size: clamp(28px, 3.2vw, 34px); font-weight: 680; line-height: 1.18; letter-spacing: -0.04em; }
+.page-heading p { margin: 6px 0 0; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
 
-.group-compose { padding: clamp(22px, 2.6vw, 32px); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: 0 22px 42px -38px rgb(16 43 38 / 0.42); }
-.compose-copy h2, .section-top h2 { margin: 0; color: var(--ink); font-size: 19px; font-weight: 680; line-height: 1.35; letter-spacing: -0.02em; }
-.compose-copy p { margin: 6px 0 0; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
-.group-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; margin-top: 21px; }
-.field { display: grid; gap: 7px; min-width: 0; }
-.field label, .rename-form label { display: flex; align-items: baseline; gap: 7px; color: var(--ink); font-size: 13px; font-weight: 630; line-height: 1.4; }
-.control { display: flex; align-items: center; gap: 3px; min-height: 49px; padding-left: 14px; color: var(--ink-2); background: #fff; border: 1px solid #bdcbc4; border-radius: 10px; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.group-compose { padding: clamp(20px, 2.3vw, 26px); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: 0 22px 42px -38px rgb(16 43 38 / 0.42); }
+.compose-copy h2, .section-top h2 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 680; line-height: 1.35; letter-spacing: -0.02em; }
+.compose-copy p { margin: 4px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+.group-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 11px; margin-top: 16px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label, .rename-form label { display: flex; align-items: baseline; gap: 7px; color: var(--ink); font-size: 13px; font-weight: 630; line-height: 1.35; }
+.control { display: flex; align-items: center; gap: 3px; min-height: 48px; padding-left: 14px; color: var(--ink-2); background: #fff; border: 1px solid #bdcbc4; border-radius: 10px; transition: border-color 150ms ease, box-shadow 150ms ease; }
 .control:focus-within { border-color: var(--pine-700); box-shadow: 0 0 0 3px rgb(26 84 71 / 0.14); }
 .control > svg { flex: none; }
-.control input { width: 100%; min-width: 0; min-height: 47px; padding: 0 12px 0 8px; color: var(--ink); font: inherit; font-size: 16px; background: transparent; border: 0; border-radius: inherit; outline: none; }
-.create-group-button { min-height: 49px; padding-inline: 21px 18px; white-space: nowrap; }
-.compose-hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
-.compose-error { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; color: #8a2a20; font-size: 13px; font-weight: 530; line-height: 1.55; }
+.control input { width: 100%; min-width: 0; min-height: 46px; padding: 0 12px 0 8px; color: var(--ink); font: inherit; font-size: 16px; background: transparent; border: 0; border-radius: inherit; outline: none; }
+.create-group-button { min-height: 48px; padding-inline: 20px 16px; white-space: nowrap; }
+.compose-hint { margin: 9px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.compose-error { display: flex; align-items: flex-start; gap: 8px; margin: 9px 0 0; color: #8a2a20; font-size: 13px; font-weight: 530; line-height: 1.55; }
 .compose-error :deep(svg) { flex: none; margin-top: 1px; }
 
-.groups-section { display: grid; gap: 16px; min-width: 0; }
+.groups-section { display: grid; gap: 14px; min-width: 0; }
 .section-top { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
 .section-title-group { display: flex; align-items: baseline; gap: 10px; }
 .section-total { color: var(--muted); font-size: 13px; }
@@ -349,14 +351,26 @@ onUnmounted(() => {
 .text-action { min-height: 32px; padding: 0 4px; color: #7e231c; font: inherit; font-size: 13px; font-weight: 640; text-decoration: underline; text-underline-offset: 3px; background: transparent; border: 0; border-radius: 5px; cursor: pointer; }
 
 .group-list { margin: 0; padding: 0; list-style: none; }
-.group-row { display: flex; align-items: center; gap: 14px; padding: 17px 17px 17px 21px; border-bottom: 1px solid var(--line-soft); }
+.group-row { display: flex; align-items: center; gap: 14px; padding: 16px 17px 16px 21px; border-bottom: 1px solid var(--line-soft); }
 .group-row:last-child { border-bottom: 0; }
 .group-rank { flex: none; width: 25px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: 0.04em; }
 .group-identity { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 .group-icon { display: inline-grid; place-items: center; flex: none; width: 39px; height: 39px; color: var(--pine-700); background: var(--sage-soft); border: 1px solid #d1e0d6; border-radius: 10px; }
 .group-text { min-width: 0; }
 .group-text h3 { margin: 0; overflow: hidden; color: var(--ink); font-size: 15px; font-weight: 660; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
-.group-text p { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.group-count {
+  display: inline-block;
+  margin: 4px 0 0;
+  padding: 1px 7px;
+  color: var(--pine-800);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 580;
+  line-height: 1.5;
+  background: var(--sage-soft);
+  border-radius: 5px;
+}
+.group-count.empty { color: var(--muted); background: #eff2ed; }
 .group-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .order-buttons { display: flex; gap: 1px; margin-right: 3px; }
 .order-buttons .icon-button { width: 34px; height: 34px; }
@@ -400,19 +414,29 @@ onUnmounted(() => {
   .dialog-actions .secondary-button, .dialog-actions .danger-button, .dialog-actions .primary-button { min-height: 44px; }
 }
 @media (max-width: 760px) {
-  .groups-page { gap: 25px; }
-  .group-form { grid-template-columns: 1fr; }
+  .groups-page { gap: 18px; }
+  .page-heading p { display: none; }
+  .compose-copy p { display: none; }
+  .group-compose { padding: 16px 15px 15px; }
+  .group-form { grid-template-columns: 1fr; margin-top: 12px; }
   .create-group-button { width: 100%; }
   .toast { bottom: calc(82px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 520px) {
-  .group-compose { padding: 20px 16px 18px; }
-  .group-row { padding: 15px 11px 12px 13px; }
+  .page-heading h1 { font-size: 24px; }
+  .group-row { padding: 14px 12px 12px; }
   .group-rank { width: 22px; }
+  .group-text h3 {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
   .group-actions { justify-content: flex-start; flex-wrap: wrap; padding-left: 0; gap: 4px; }
   .group-actions .view-links-button { flex: 1; }
   .group-identity { flex-basis: calc(100% - 32px); }
-  .list-state { padding: 38px 18px 42px; }
+  .list-state { padding: 34px 16px 38px; }
   .confirm-dialog { padding: 24px 21px 20px; }
   .dialog-actions { margin-top: 21px; }
 }

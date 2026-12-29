@@ -155,6 +155,21 @@ const passwordInvalid = computed(() => errorMessage.value !== '' && form.passwor
 
 .loading-dots { display: inline-block; animation: blink 1.2s ease-in-out infinite; }
 
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes draw-route {
+  from { stroke-dashoffset: 700; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes arrive-route {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
 .login-page {
   min-height: 100dvh;
   display: grid;
@@ -310,21 +325,32 @@ const passwordInvalid = computed(() => errorMessage.value !== '' && form.passwor
   .login-page { display: block; }
   .login-brand {
     min-height: 0;
-    padding: 28px 28px 32px;
+    padding: 24px 24px 26px;
   }
-  .login-brand-body { margin-top: 28px; padding: 0; max-width: none; }
-  .login-brand h1 { font-size: clamp(34px, 8vw, 50px); }
-  .brand-desc { margin-top: 14px; font-size: 15px; }
+  .login-brand-body { margin-top: 20px; padding: 0; max-width: none; }
+  .login-brand h1 { font-size: clamp(32px, 8vw, 48px); }
+  .brand-desc { margin-top: 12px; font-size: 15px; }
   .route-art { display: none; }
   .login-brand-foot { display: none; }
-  .login-pane { min-height: 0; padding: 38px 24px 54px; align-items: flex-start; }
+  .login-pane { min-height: 0; padding: 30px 24px 44px; align-items: flex-start; }
   .login-form-wrap { max-width: 460px; }
 }
 
 @media (max-width: 480px) {
-  .login-brand { padding: 24px 22px 27px; }
-  .login-pane { padding: 28px 20px 44px; }
-  .login-pane h2 { font-size: 29px; }
-  .login-lead { margin-bottom: 28px; }
+  .login-brand { padding: 16px 18px 18px; }
+  .login-brand-body { margin-top: 12px; }
+  .login-brand h1 { font-size: 26px; line-height: 1.18; }
+  .login-brand h1 br { display: none; }
+  .brand-desc { margin-top: 6px; font-size: 13px; line-height: 1.5; }
+  .login-pane { padding: 18px 18px 28px; }
+  .login-pane h2 { font-size: 24px; }
+  .login-lead { margin: 5px 0 18px; font-size: 14px; line-height: 1.5; }
+  .login-form { gap: 14px; }
+  .form-field { gap: 6px; }
+  .input-shell { min-height: 48px; }
+  .input-shell input { height: 46px; }
+  .password-toggle { width: 46px; height: 46px; }
+  .submit-button { min-height: 48px; margin-top: 2px; }
+  .session-note { margin-top: 16px; font-size: 12px; }
 }
 </style>

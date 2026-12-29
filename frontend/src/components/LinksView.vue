@@ -29,6 +29,9 @@ const moveTarget = ref<number | null>(null)
 const showBatch = ref(false)
 const manualUrl = ref('')
 const manualInput = ref<HTMLInputElement | null>(null)
+const mobileOptionsOpen = ref(false)
+const copiedKey = ref('')
+let copiedTimer = 0
 
 const statusOptions: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: '全部' },
@@ -43,6 +46,13 @@ const deletingTarget = computed(() => {
   return target ? deleting.has(target.id) : false
 })
 const movingTarget = computed(() => linkToMove.value ? moving.has(linkToMove.value.id) : false)
+const filledOptionsCount = computed(() => {
+  let count = 0
+  if (customCode.value.trim()) count += 1
+  if (expiresAt.value) count += 1
+  if (createGroupId.value !== null) count += 1
+  return count
+})
 
 function filterCount(value: StatusFilter) {
   return value === 'all' ? groupScopedLinks.value.length : statusCounts.value[value as LinkStatus]
@@ -79,10 +89,17 @@ function focusComposer() {
   urlInput.value?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
 }
 
-async function copy(value: string, message = '短链接已复制') {
+function markCopied(key: string) {
+  window.clearTimeout(copiedTimer)
+  copiedKey.value = key
+  copiedTimer = window.setTimeout(() => { copiedKey.value = '' }, 1800)
+}
+
+async function copy(value: string, key = '', message = '短链接已复制') {
   try {
     if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
     await navigator.clipboard.writeText(value)
+    if (key) markCopied(key)
     notify(message)
   } catch {
     manualUrl.value = value
@@ -102,7 +119,7 @@ function selectManual() {
 }
 
 async function copyLink(link: ShortLink) {
-  await copy(link.shortUrl)
+  await copy(link.shortUrl, `link-${link.id}`)
 }
 
 function askMove(link: ShortLink) {
@@ -156,6 +173,7 @@ async function confirmDelete() {
 }
 
 onUnmounted(() => {
+  window.clearTimeout(copiedTimer)
   if (deleteDialog.value?.open) deleteDialog.value.close()
   if (moveDialog.value?.open) moveDialog.value.close()
 })
@@ -172,7 +190,7 @@ onUnmounted(() => {
       <div class="composer-intro">
         <div>
           <h2 id="composer-title">收短一个地址</h2>
-          <p>粘贴原网址，按需加上自定义后缀和到期时间。</p>
+          <p>粘贴原网址立即生成短链，按需补充后缀、到期时间或分组。</p>
         </div>
         <div class="composer-tools">
           <button class="secondary-button batch-trigger" type="button" @click="showBatch = true">
@@ -188,26 +206,47 @@ onUnmounted(() => {
       </div>
 
       <form class="composer-form" novalidate @submit.prevent="create">
-        <div class="field url-field">
-          <label for="original-url">原网址</label>
-          <div class="control url-control">
-            <Icon name="link" :size="20" />
-            <input
-              id="original-url"
-              ref="urlInput"
-              v-model="originalUrl"
-              name="originalUrl"
-              type="url"
-              inputmode="url"
-              autocomplete="url"
-              placeholder="https://example.com/一段很长的地址"
-              aria-describedby="composer-hint"
-              @input="clearFeedback"
-            >
+        <div class="composer-primary-row">
+          <div class="field url-field">
+            <label for="original-url">原网址</label>
+            <div class="control url-control">
+              <Icon name="link" :size="20" />
+              <input
+                id="original-url"
+                ref="urlInput"
+                v-model="originalUrl"
+                name="originalUrl"
+                type="url"
+                inputmode="url"
+                autocomplete="url"
+                placeholder="https://example.com/一段很长的地址"
+                aria-describedby="composer-hint"
+                @input="clearFeedback"
+              >
+            </div>
           </div>
+
+          <button class="primary-button create-button" type="submit" :disabled="creating">
+            <span v-if="creating" class="spinner" aria-hidden="true"></span>
+            <span>{{ creating ? '正在生成…' : '生成短链' }}</span>
+            <Icon v-if="!creating" name="arrow" :size="19" />
+          </button>
         </div>
 
-        <div class="optional-row">
+        <button
+          class="options-toggle"
+          type="button"
+          :aria-expanded="mobileOptionsOpen"
+          aria-controls="composer-optional-fields"
+          @click="mobileOptionsOpen = !mobileOptionsOpen"
+        >
+          <Icon name="sliders" :size="15" />
+          <span>自定义后缀、到期与分组</span>
+          <span v-if="filledOptionsCount" class="options-badge">已设 {{ filledOptionsCount }} 项</span>
+          <Icon :name="mobileOptionsOpen ? 'up' : 'down'" :size="15" class="options-chevron" />
+        </button>
+
+        <div id="composer-optional-fields" class="optional-row" :class="{ open: mobileOptionsOpen }">
           <div class="field suffix-field">
             <label for="custom-code">
               自定义后缀
@@ -257,15 +296,9 @@ onUnmounted(() => {
               <Icon name="down" :size="15" />
             </div>
           </div>
-
-          <button class="primary-button create-button" type="submit" :disabled="creating">
-            <span v-if="creating" class="spinner" aria-hidden="true"></span>
-            <span>{{ creating ? '正在生成…' : '生成短链' }}</span>
-            <Icon v-if="!creating" name="arrow" :size="19" />
-          </button>
         </div>
 
-        <p id="composer-hint" class="composer-hint">
+        <p id="composer-hint" class="composer-hint" :class="{ 'hint-open': mobileOptionsOpen }">
           自定义后缀为 3–16 位字母、数字、下划线或连字符；留空自动生成 5 位短码。到期时间留空则永久有效。
         </p>
         <p v-if="formError" class="composer-error" role="alert">
@@ -283,9 +316,9 @@ onUnmounted(() => {
             <Icon name="external" :size="15" />
           </a>
         </div>
-        <button class="secondary-button result-copy" type="button" @click="copy(createdLink.shortUrl)">
-          <Icon name="copy" :size="17" />
-          复制
+        <button class="result-copy" type="button" @click="copy(createdLink.shortUrl, 'created')">
+          <Icon :name="copiedKey === 'created' ? 'check' : 'copy'" :size="17" />
+          {{ copiedKey === 'created' ? '已复制' : '复制短链' }}
         </button>
         <button class="icon-button result-close" type="button" aria-label="关闭生成结果" title="关闭"
           @click="clearFeedback">
@@ -311,8 +344,8 @@ onUnmounted(() => {
           <a :href="item.shortUrl" target="_blank" rel="noopener noreferrer">{{ item.shortCode }}</a>
           <span :title="item.originalUrl">{{ displayOriginalUrl(item) }}</span>
           <button class="icon-button batch-result-copy" type="button" :aria-label="`复制 ${item.shortCode} 的短链接`"
-            :title="`复制 ${item.shortCode}`" @click="copy(item.shortUrl)">
-            <Icon name="copy" :size="16" />
+            :title="`复制 ${item.shortCode}`" @click="copy(item.shortUrl, `batch-${item.id}`)">
+            <Icon :name="copiedKey === `batch-${item.id}` ? 'check' : 'copy'" :size="16" />
           </button>
         </li>
       </ul>
@@ -430,7 +463,12 @@ onUnmounted(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="link in visibleLinks" :key="link.id" class="link-row">
+                <tr
+                  v-for="link in visibleLinks"
+                  :key="link.id"
+                  class="link-row"
+                  :class="`row-${getLinkStatus(link, now)}`"
+                >
                   <td class="cell-short">
                     <a class="short-link" :href="link.shortUrl" :title="`打开 ${link.shortUrl}`" target="_blank"
                       rel="noopener noreferrer">
@@ -441,7 +479,7 @@ onUnmounted(() => {
                   <td class="cell-original">
                     <a class="original-link" :href="link.originalUrl" :title="link.originalUrl" target="_blank"
                       rel="noopener noreferrer">{{ displayOriginalUrl(link) }}</a>
-                    <span class="row-group"><Icon name="folder" :size="12" />{{ groupName(link.groupId) }}</span>
+                    <span class="row-group" :title="groupName(link.groupId)"><Icon name="folder" :size="12" />{{ groupName(link.groupId) }}</span>
                   </td>
                   <td>
                     <span class="status-pill" :class="`status-${getLinkStatus(link, now)}`">
@@ -468,25 +506,33 @@ onUnmounted(() => {
                   </td>
                   <td class="actions-cell">
                     <div class="table-actions">
-                      <button class="row-action" type="button" :aria-label="`复制 ${link.shortCode} 的短链接`"
-                        :title="`复制 ${link.shortCode} 的短链接`" @click="copyLink(link)">
-                        <Icon name="copy" :size="18" />
+                      <button
+                        class="row-copy-btn"
+                        :class="{ copied: copiedKey === `link-${link.id}` }"
+                        type="button"
+                        :aria-label="`复制 ${link.shortCode} 的短链接`"
+                        :title="`复制 ${link.shortCode} 的短链接`"
+                        @click="copyLink(link)"
+                      >
+                        <Icon :name="copiedKey === `link-${link.id}` ? 'check' : 'copy'" :size="15" />
+                        <span>{{ copiedKey === `link-${link.id}` ? '已复制' : '复制' }}</span>
                       </button>
+                      <span class="action-divider" aria-hidden="true"></span>
                       <button class="row-action" type="button" :disabled="moving.has(link.id)"
                         :aria-label="`移动 ${link.shortCode} 到其他分组`" :title="`移动 ${link.shortCode}`"
                         @click="askMove(link)">
                         <span v-if="moving.has(link.id)" class="spinner spinner-small-dark" aria-hidden="true"></span>
-                        <Icon v-else name="folder" :size="18" />
+                        <Icon v-else name="folder" :size="17" />
                       </button>
                       <button class="row-action" type="button" :disabled="updating.has(link.id)"
                         :aria-label="`${link.enabled ? '停用' : '启用'} ${link.shortCode}`"
                         :title="`${link.enabled ? '停用' : '启用'} ${link.shortCode}`" @click="toggle(link)">
                         <span v-if="updating.has(link.id)" class="spinner spinner-small-dark" aria-hidden="true"></span>
-                        <Icon v-else name="power" :size="18" />
+                        <Icon v-else name="power" :size="17" />
                       </button>
                       <button class="row-action danger" type="button" :aria-label="`删除 ${link.shortCode}`"
                         :title="`删除 ${link.shortCode}`" @click="askDelete(link)">
-                        <Icon name="trash" :size="18" />
+                        <Icon name="trash" :size="17" />
                       </button>
                     </div>
                   </td>
@@ -497,11 +543,16 @@ onUnmounted(() => {
 
           <div class="record-sheet">
             <ul class="record-list" aria-label="短链接列表">
-              <li v-for="link in visibleLinks" :key="link.id" class="record-row">
+              <li
+                v-for="link in visibleLinks"
+                :key="link.id"
+                class="record-row"
+                :class="`row-${getLinkStatus(link, now)}`"
+              >
                 <div class="record-head">
                   <a class="record-short" :href="link.shortUrl" :title="`打开 ${link.shortUrl}`" target="_blank"
                     rel="noopener noreferrer">
-                    {{ displayShortUrl(link) }}
+                    <span class="record-short-text">{{ displayShortUrl(link) }}</span>
                     <Icon name="arrow-up-right" :size="15" />
                   </a>
                   <span class="status-pill" :class="`status-${getLinkStatus(link, now)}`">
@@ -510,7 +561,7 @@ onUnmounted(() => {
                   </span>
                 </div>
                 <p class="record-original" :title="link.originalUrl">{{ displayOriginalUrl(link) }}</p>
-                <span class="record-group"><Icon name="folder" :size="13" />{{ groupName(link.groupId) }}</span>
+                <span class="record-group" :title="groupName(link.groupId)"><Icon name="folder" :size="13" />{{ groupName(link.groupId) }}</span>
 
                 <dl class="record-metrics">
                   <div>
@@ -535,28 +586,38 @@ onUnmounted(() => {
                 </dl>
 
                 <div class="record-actions">
-                  <button class="record-action" type="button" :aria-label="`复制 ${link.shortCode} 的短链接`"
-                    @click="copyLink(link)">
-                    <Icon name="copy" :size="17" />复制
-                  </button>
-                  <button class="record-action action-strong" type="button"
-                    :aria-label="`查看 ${link.shortCode} 的访问分析`" @click="emit('analytics', link.id)">
-                    <Icon name="analytics" :size="17" />分析
-                  </button>
-                  <button class="record-action" type="button" :disabled="updating.has(link.id)"
-                    :aria-label="`${link.enabled ? '停用' : '启用'} ${link.shortCode}`" @click="toggle(link)">
-                    <span v-if="updating.has(link.id)" class="spinner spinner-small-dark" aria-hidden="true"></span>
-                    <Icon v-else name="power" :size="17" />{{ link.enabled ? '停用' : '启用' }}
-                  </button>
-                  <button class="record-action" type="button" :disabled="moving.has(link.id)"
-                    :aria-label="`移动 ${link.shortCode} 到其他分组`" @click="askMove(link)">
-                    <span v-if="moving.has(link.id)" class="spinner spinner-small-dark" aria-hidden="true"></span>
-                    <Icon v-else name="folder" :size="17" />移动
-                  </button>
-                  <button class="record-action action-danger" type="button"
-                    :aria-label="`删除 ${link.shortCode}`" @click="askDelete(link)">
-                    <Icon name="trash" :size="17" />删除
-                  </button>
+                  <div class="record-actions-primary">
+                    <button
+                      class="record-action record-copy"
+                      :class="{ copied: copiedKey === `link-${link.id}` }"
+                      type="button"
+                      :aria-label="`复制 ${link.shortCode} 的短链接`"
+                      @click="copyLink(link)"
+                    >
+                      <Icon :name="copiedKey === `link-${link.id}` ? 'check' : 'copy'" :size="17" />
+                      {{ copiedKey === `link-${link.id}` ? '已复制' : '复制短链' }}
+                    </button>
+                    <button class="record-action record-analytics" type="button"
+                      :aria-label="`查看 ${link.shortCode} 的访问分析`" @click="emit('analytics', link.id)">
+                      <Icon name="analytics" :size="17" />分析
+                    </button>
+                  </div>
+                  <div class="record-actions-secondary">
+                    <button class="record-action" type="button" :disabled="updating.has(link.id)"
+                      :aria-label="`${link.enabled ? '停用' : '启用'} ${link.shortCode}`" @click="toggle(link)">
+                      <span v-if="updating.has(link.id)" class="spinner spinner-small-dark" aria-hidden="true"></span>
+                      <Icon v-else name="power" :size="16" />{{ link.enabled ? '停用' : '启用' }}
+                    </button>
+                    <button class="record-action" type="button" :disabled="moving.has(link.id)"
+                      :aria-label="`移动 ${link.shortCode} 到其他分组`" @click="askMove(link)">
+                      <span v-if="moving.has(link.id)" class="spinner spinner-small-dark" aria-hidden="true"></span>
+                      <Icon v-else name="folder" :size="16" />移动
+                    </button>
+                    <button class="record-action action-danger" type="button"
+                      :aria-label="`删除 ${link.shortCode}`" @click="askDelete(link)">
+                      <Icon name="trash" :size="16" />删除
+                    </button>
+                  </div>
                 </div>
               </li>
             </ul>
@@ -645,7 +706,7 @@ onUnmounted(() => {
       </template>
     </dialog>
 
-    <div v-if="manualUrl" class="manual-backdrop" @click.self="closeManual">
+    <div v-if="manualUrl" class="manual-backdrop" @click.self="closeManual" @keydown.esc="closeManual">
       <section class="manual-dialog" role="dialog" aria-modal="true" aria-labelledby="manual-title">
         <div class="manual-head">
           <h2 id="manual-title">请手动复制</h2>
@@ -676,32 +737,33 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.links-page { display: grid; gap: 30px; }
-.page-heading h1 { margin: 0; font-size: clamp(30px, 3.4vw, 36px); font-weight: 680; line-height: 1.18; letter-spacing: -0.04em; color: var(--ink); }
-.page-heading p { margin: 8px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.65; }
+.links-page { display: grid; gap: 24px; }
+.page-heading h1 { margin: 0; font-size: clamp(28px, 3.2vw, 34px); font-weight: 680; line-height: 1.18; letter-spacing: -0.04em; color: var(--ink); }
+.page-heading p { margin: 6px 0 0; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
 
 .composer {
-  padding: clamp(22px, 2.6vw, 32px);
+  padding: clamp(20px, 2.3vw, 26px);
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   box-shadow: 0 22px 42px -38px rgb(16 43 38 / 0.42);
 }
-.composer-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
-.composer h2, .section-top h2 { margin: 0; color: var(--ink); font-size: 19px; font-weight: 680; line-height: 1.35; letter-spacing: -0.02em; }
-.composer-intro p { margin: 6px 0 0; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
-.composer-tools { display: flex; align-items: center; flex: none; gap: 19px; }
-.batch-trigger { min-height: 40px; padding-inline: 12px; background: #f8faf5; }
-.composer-motif { flex: none; width: 78px; height: auto; margin-top: 1px; }
+.composer-intro { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 16px; }
+.composer h2, .section-top h2 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 680; line-height: 1.35; letter-spacing: -0.02em; }
+.composer-intro p { margin: 4px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+.composer-tools { display: flex; align-items: center; flex: none; gap: 16px; }
+.batch-trigger { min-height: 38px; padding-inline: 12px; background: #f8faf5; }
+.composer-motif { flex: none; width: 66px; height: auto; }
 
-.composer-form { display: grid; gap: 17px; }
-.field { display: grid; gap: 7px; min-width: 0; }
-.field label { display: flex; align-items: baseline; gap: 7px; color: var(--ink); font-size: 13px; font-weight: 630; line-height: 1.4; }
+.composer-form { display: grid; gap: 13px; }
+.composer-primary-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label { display: flex; align-items: baseline; gap: 7px; color: var(--ink); font-size: 13px; font-weight: 630; line-height: 1.35; }
 .field-optional { color: var(--muted); font-size: 12px; font-weight: 450; }
 .control {
   display: flex;
   align-items: center;
-  min-height: 49px;
+  min-height: 44px;
   color: var(--ink-2);
   background: #fff;
   border: 1px solid #bdcbc4;
@@ -712,39 +774,65 @@ onUnmounted(() => {
 .control input {
   width: 100%;
   min-width: 0;
-  min-height: 47px;
-  padding: 0 12px;
+  min-height: 42px;
+  padding: 0 11px;
   color: var(--ink);
   font: inherit;
-  font-size: 16px;
+  font-size: 15px;
   background: transparent;
   border: 0;
   border-radius: inherit;
   outline: none;
 }
 .control input::placeholder { color: var(--muted); opacity: 1; }
-.url-control { padding-left: 14px; }
-.url-control > svg { flex: none; margin-right: 2px; }
-.url-control input { font-size: 17px; }
-.optional-row { display: grid; grid-template-columns: minmax(142px, 0.86fr) minmax(172px, 0.9fr) minmax(118px, 0.66fr) auto; gap: 11px; align-items: end; }
-.code-control { padding-left: 12px; color: var(--muted); }
-.code-slash { font-size: 18px; font-weight: 500; }
-.code-control input { padding-left: 4px; }
-.expiry-field input { padding-inline: 13px; }
-.select-control { gap: 5px; padding-left: 12px; }
-.select-control > svg { flex: none; color: var(--muted); pointer-events: none; }
-.select-control select { flex: 1; min-width: 0; min-height: 47px; padding: 0 2px; color: var(--ink); font: inherit; font-size: 14px; background: transparent; border: 0; outline: none; appearance: none; cursor: pointer; }
-.create-button { min-height: 49px; padding-inline: 19px 15px; white-space: nowrap; }
+.url-control { min-height: 50px; padding-left: 14px; border-color: #a9bdb2; }
+.url-control > svg { flex: none; margin-right: 2px; color: var(--pine-700); }
+.url-control input { min-height: 48px; font-size: 16px; }
+.create-button { min-height: 50px; padding-inline: 22px 18px; font-size: 15px; white-space: nowrap; }
 .create-button :deep(svg) { margin-left: 4px; }
-.composer-hint { margin: -3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
-.composer-error { display: flex; align-items: flex-start; gap: 8px; margin: -6px 0 0; color: #8a2a20; font-size: 13px; font-weight: 530; line-height: 1.55; }
+
+.options-toggle {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--pine-800);
+  font-size: 13px;
+  font-weight: 580;
+  background: #f5f8f2;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+}
+.options-toggle:hover { background: var(--sage-soft); }
+.options-badge {
+  padding: 2px 7px;
+  color: var(--pine-950);
+  font-size: 11px;
+  font-weight: 650;
+  background: var(--lime);
+  border-radius: 999px;
+}
+.options-chevron { margin-left: auto; color: var(--muted); }
+
+.optional-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(180px, 1fr) minmax(136px, 0.85fr); gap: 10px; align-items: end; }
+.code-control { padding-left: 11px; color: var(--muted); }
+.code-slash { font-size: 17px; font-weight: 500; }
+.code-control input { padding-left: 4px; }
+.expiry-field input { padding-inline: 11px; font-size: 14px; }
+.select-control { gap: 5px; padding-left: 11px; }
+.select-control > svg { flex: none; color: var(--muted); pointer-events: none; }
+.select-control select { flex: 1; min-width: 0; min-height: 42px; padding: 0 2px; color: var(--ink); font: inherit; font-size: 14px; background: transparent; border: 0; outline: none; appearance: none; cursor: pointer; }
+.composer-hint { margin: -2px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.composer-error { display: flex; align-items: flex-start; gap: 8px; margin: -4px 0 0; color: #8a2a20; font-size: 13px; font-weight: 530; line-height: 1.55; }
 .composer-error :deep(svg) { flex: none; margin-top: 1px; }
 
 .creation-result {
   display: flex;
   align-items: center;
   gap: 11px;
-  margin-top: 20px;
+  margin-top: 16px;
   padding: 11px 12px 11px 14px;
   color: var(--pine-900);
   background: #eef5dc;
@@ -753,10 +841,26 @@ onUnmounted(() => {
 }
 .result-icon { display: inline-grid; place-items: center; flex: none; width: 29px; height: 29px; color: var(--pine-950); background: var(--lime); border-radius: 50%; }
 .result-text { display: grid; flex: 1; gap: 1px; min-width: 0; }
-.result-label { color: #536641; font-size: 11px; font-weight: 620; }
-.result-url { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; color: var(--pine-900); font-size: 14px; font-weight: 650; text-decoration: underline; text-decoration-color: #9bb673; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.result-label { color: #435733; font-size: 11px; font-weight: 640; }
+.result-url { display: inline-flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; color: var(--pine-900); font-size: 14px; font-weight: 660; text-decoration: underline; text-decoration-color: #9bb673; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .result-url:hover { color: var(--orange-text); }
-.result-copy { min-height: 37px; padding: 0 12px; }
+.result-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  color: #f6f9ef;
+  font-size: 13px;
+  font-weight: 640;
+  white-space: nowrap;
+  background: var(--pine-900);
+  border: 1px solid var(--pine-900);
+  border-radius: 9px;
+  transition: background-color 140ms ease;
+}
+.result-copy:hover { background: var(--pine-800); }
 .result-close { flex: none; width: 38px; height: 38px; background: transparent; border-color: transparent; }
 
 .batch-result { display: grid; gap: 12px; padding: 17px 18px 15px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: 0 19px 40px -38px rgb(16 43 38 / 0.38); }
@@ -772,9 +876,9 @@ onUnmounted(() => {
 .batch-result-list li > span { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .batch-result-copy { flex: none; width: 32px; height: 32px; }
 
-.links-section { display: grid; gap: 16px; min-width: 0; }
-.section-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.section-title-group { display: flex; align-items: baseline; gap: 10px; }
+.links-section { display: grid; gap: 14px; min-width: 0; }
+.section-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.section-title-group { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .section-total { color: var(--muted); font-size: 13px; }
 .section-tools { display: flex; align-items: center; gap: 7px; margin-left: auto; }
 .search-box { position: relative; display: flex; align-items: center; width: clamp(220px, 24vw, 286px); min-height: 41px; color: var(--muted); background: var(--paper); border: 1px solid var(--line); border-radius: 9px; transition: border-color 150ms ease, box-shadow 150ms ease; }
@@ -832,31 +936,45 @@ onUnmounted(() => {
 
 .links-results { min-width: 0; }
 .table-shell { display: block; overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sheet); scrollbar-color: #b8c7bd transparent; scrollbar-width: thin; }
-.link-table { width: 100%; min-width: 964px; border-collapse: collapse; table-layout: fixed; text-align: left; }
-.link-table th { padding: 13px 12px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.035em; white-space: nowrap; background: #fafbf8; border-bottom: 1px solid var(--line); }
-.link-table th:first-child, .link-table td:first-child { padding-left: 22px; width: 224px; }
+.link-table { width: 100%; min-width: 980px; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.link-table th { padding: 12px 11px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0.035em; white-space: nowrap; background: #fafbf8; border-bottom: 1px solid var(--line); }
+.link-table th:first-child, .link-table td:first-child { padding-left: 20px; width: 206px; }
 .link-table th:nth-child(2) { width: auto; }
-.link-table th:nth-child(3) { width: 88px; }
-.link-table th.visits-col { width: 76px; }
-.link-table th:nth-child(5) { width: 94px; }
-.link-table th:nth-child(6) { width: 146px; }
-.link-table th.actions-col { width: 162px; padding-right: 12px; }
-.link-table td { padding: 17px 12px; vertical-align: middle; border-bottom: 1px solid var(--line-soft); }
+.link-table th:nth-child(3) { width: 92px; }
+.link-table th.visits-col { width: 72px; }
+.link-table th:nth-child(5) { width: 88px; }
+.link-table th:nth-child(6) { width: 140px; }
+.link-table th.actions-col { width: 196px; padding-right: 12px; }
+.link-table td { padding: 14px 11px; vertical-align: middle; border-bottom: 1px solid var(--line-soft); }
 .link-row:last-child td { border-bottom: 0; }
-.link-row:hover td { background: #fbfcf8; }
+.link-row:hover td { background: #f8fbf5; }
+.link-row.row-inactive td { background: #f9faf8; }
+.link-row.row-inactive:hover td { background: #f4f7f3; }
+.link-row.row-inactive .short-link { color: #465b53; }
+.link-row.row-expired td { background: #fffdf8; }
+.link-row.row-expired:hover td { background: #fdf8ed; }
+.link-row.row-expired td:first-child { box-shadow: inset 3px 0 0 #d5913e; }
+.link-row.row-expired .short-link { color: #5b4830; }
+
 .cell-short { min-width: 0; }
 .short-link { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; color: var(--pine-900); font-size: 13px; font-weight: 680; line-height: 1.45; text-decoration: none; white-space: nowrap; }
 .short-link-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .short-link :deep(svg) { flex: none; color: var(--muted); }
 .short-link:hover, .original-link:hover { color: var(--orange-text); text-decoration: underline; text-underline-offset: 3px; }
 .cell-original { min-width: 0; }
-.original-link { display: block; color: var(--ink-2); font-size: 13px; line-height: 1.5; text-decoration: none; overflow-wrap: anywhere; }
-.row-group { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.original-link {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.row-group { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .row-group :deep(svg) { flex: none; }
-.status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; color: #25543e; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; background: #eaf4eb; border-radius: 7px; }
-.status-dot { width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
-.status-inactive { color: #5f6662; background: #edf0eb; }
-.status-expired { color: #82551a; background: #fff1d8; }
 .visits-button { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; margin-left: -4px; padding: 0 4px; color: var(--ink); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
 .visits-button strong { font-weight: 690; }
 .visits-button :deep(svg) { color: var(--muted); }
@@ -866,33 +984,92 @@ onUnmounted(() => {
 .date-main { color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.45; white-space: nowrap; }
 .date-sub { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.4; white-space: nowrap; }
 .actions-cell { padding-right: 12px !important; }
-.table-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
-.row-action { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--ink-2); background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+.table-actions { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
+.row-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--pine-900);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 640;
+  white-space: nowrap;
+  background: #edf4ee;
+  border: 1px solid #c7d9cc;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+.row-copy-btn:hover { color: #f6f9ef; background: var(--pine-900); border-color: var(--pine-900); }
+.row-copy-btn.copied { color: var(--pine-950); background: var(--lime); border-color: #b7d25b; }
+.action-divider { width: 1px; height: 18px; margin: 0 2px; background: var(--line-soft); }
+.row-action { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
 .row-action:hover:not(:disabled) { color: var(--pine-900); background: var(--sage-soft); }
 .row-action.danger:hover:not(:disabled) { color: var(--danger); background: #fff0eb; }
 .row-action:disabled { cursor: wait; opacity: 0.7; }
 
 .record-sheet { display: none; overflow: hidden; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sheet); }
 .record-list { margin: 0; padding: 0; list-style: none; }
-.record-row { padding: 19px 20px 14px; border-bottom: 1px solid var(--line-soft); }
+.record-row { padding: 16px 16px 12px; border-bottom: 1px solid var(--line-soft); }
 .record-row:last-child { border-bottom: 0; }
-.record-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.record-short { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; color: var(--pine-900); font-size: 15px; font-weight: 680; line-height: 1.45; text-decoration: none; overflow-wrap: anywhere; }
+.record-row.row-inactive { background: #f9faf8; }
+.record-row.row-inactive .record-short { color: #465b53; }
+.record-row.row-expired { background: #fffdf8; box-shadow: inset 3px 0 0 #d5913e; }
+.record-row.row-expired .record-short { color: #5b4830; }
+.record-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.record-short { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; color: var(--pine-900); font-size: 15px; font-weight: 680; line-height: 1.4; text-decoration: none; }
+.record-short-text { min-width: 0; overflow-wrap: anywhere; }
 .record-short :deep(svg) { flex: none; color: var(--muted); }
 .record-short:hover { color: var(--orange-text); text-decoration: underline; text-underline-offset: 3px; }
-.record-original { margin: 5px 0 15px; color: var(--ink-2); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.record-group { display: inline-flex; align-items: center; gap: 4px; margin: -8px 0 11px; padding: 2px 6px; color: var(--pine-800); font-size: 11px; font-weight: 560; line-height: 1.5; background: var(--sage-soft); border-radius: 5px; }
-.record-metrics { display: grid; grid-template-columns: 0.75fr 1fr 1.35fr; gap: 12px; margin: 0; padding: 12px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
-.record-metrics > div { display: grid; gap: 4px; min-width: 0; }
-.record-metrics dt { color: var(--muted); font-size: 11px; line-height: 1.4; }
-.record-metrics dd { margin: 0; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.55; overflow-wrap: anywhere; }
-.record-visits { display: inline-flex; align-items: center; justify-content: flex-start; gap: 1px; min-width: 44px; min-height: 44px; margin: -8px; padding: 0 8px; color: var(--pine-900); font: inherit; font-size: 14px; font-weight: 690; background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
+.record-original {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 2px 0 10px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.record-group { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin: 0 0 10px; padding: 2px 7px; overflow: hidden; color: var(--pine-800); font-size: 11px; font-weight: 560; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; background: var(--sage-soft); border-radius: 5px; }
+.record-group :deep(svg) { flex: none; }
+.record-metrics { display: grid; grid-template-columns: 0.72fr 1fr 1.38fr; gap: 10px; margin: 0; padding: 10px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+.record-metrics > div { display: grid; gap: 3px; min-width: 0; }
+.record-metrics dt { color: var(--muted); font-size: 11px; line-height: 1.35; }
+.record-metrics dd { margin: 0; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.45; overflow-wrap: anywhere; }
+.record-visits { display: inline-flex; align-items: center; justify-content: flex-start; gap: 1px; min-width: 44px; min-height: 44px; margin: -10px -8px; padding: 0 8px; color: var(--pine-900); font: inherit; font-size: 14px; font-weight: 690; background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
 .record-visits:hover { background: var(--sage-soft); }
-.record-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; padding-top: 8px; }
-.record-action { display: inline-flex; align-items: center; justify-content: center; gap: 3px; flex: 1 1 48px; min-width: 0; min-height: 44px; padding: 0 2px; color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 560; white-space: nowrap; background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
+
+.record-actions { display: grid; gap: 6px; padding-top: 10px; }
+.record-actions-primary { display: flex; gap: 8px; }
+.record-actions-secondary { display: flex; gap: 4px; border-top: 1px solid var(--line-soft); padding-top: 4px; }
+.record-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 8px; color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 560; white-space: nowrap; background: transparent; border: 1px solid transparent; border-radius: 9px; cursor: pointer; transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease; }
 .record-action:hover:not(:disabled) { color: var(--pine-900); background: var(--sage-soft); }
 .record-action:disabled { cursor: wait; opacity: 0.7; }
-.record-action.action-strong { color: var(--pine-900); font-weight: 640; }
+.record-copy {
+  flex: 1.45 1 0;
+  color: #f6f9ef;
+  font-size: 13px;
+  font-weight: 650;
+  background: var(--pine-900);
+  border-color: var(--pine-900);
+}
+.record-copy:hover:not(:disabled) { color: #fff; background: var(--pine-800); }
+.record-copy.copied { color: var(--pine-950); background: var(--lime); border-color: #b7d25b; }
+.record-analytics {
+  flex: 1 1 0;
+  color: var(--pine-900);
+  font-size: 13px;
+  font-weight: 620;
+  background: var(--paper);
+  border-color: var(--line);
+}
+.record-analytics:hover:not(:disabled) { background: #f1f6ec; border-color: #bfd0c1; }
+.record-action.action-danger { color: #8c3428; }
 .record-action.action-danger:hover:not(:disabled) { color: var(--danger); background: #fff0eb; }
 
 .toast { position: fixed; z-index: 90; left: 50%; bottom: 26px; display: inline-flex; align-items: center; gap: 9px; max-width: min(440px, calc(100vw - 32px)); padding: 11px 15px; color: #f5f8ef; font-size: 13px; font-weight: 560; line-height: 1.45; background: var(--pine-900); border: 1px solid rgb(255 255 255 / 0.11); border-radius: 10px; box-shadow: 0 15px 30px -12px rgb(12 33 28 / 0.45); transform: translateX(-50%); }
@@ -928,9 +1105,8 @@ onUnmounted(() => {
 .manual-input:focus { border-color: var(--pine-700); box-shadow: 0 0 0 3px rgb(26 84 71 / 0.14); }
 
 @media (max-width: 1040px) {
+  .composer-motif { display: none; }
   .optional-row { grid-template-columns: 1fr 1fr; }
-  .create-button { grid-column: 1 / -1; justify-content: center; width: 100%; }
-  .create-button :deep(svg) { margin-left: 7px; }
 }
 @media (max-width: 1330px) {
   .table-shell { display: none; }
@@ -949,6 +1125,7 @@ onUnmounted(() => {
   .group-filter { min-height: 44px; margin-left: 0; }
   .group-filter select { min-height: 44px; }
   .batch-trigger { min-height: 44px; }
+  .batch-result-copy { width: 44px; height: 44px; }
   .text-action { min-height: 44px; }
   .result-url { align-items: center; min-height: 44px; }
   .result-copy { min-height: 44px; }
@@ -959,13 +1136,20 @@ onUnmounted(() => {
   .move-field select { min-height: 44px; font-size: 16px; }
 }
 @media (max-width: 760px) {
-  .links-page { gap: 25px; }
-  .composer-motif { display: none; }
-  .composer-intro { align-items: flex-start; gap: 14px; }
+  .links-page { gap: 18px; }
+  .page-heading p { display: none; }
+  .composer { padding: 16px 15px 15px; }
+  .composer-intro { align-items: center; gap: 10px; margin-bottom: 12px; }
+  .composer-intro p { display: none; }
   .composer-tools { gap: 0; }
-  .optional-row { grid-template-columns: 1fr 1fr; }
-  .create-button { grid-column: 1 / -1; justify-content: center; width: 100%; }
-  .create-button :deep(svg) { margin-left: 7px; }
+  .composer-primary-row { grid-template-columns: 1fr; gap: 10px; }
+  .create-button { width: 100%; justify-content: center; min-height: 48px; }
+  .create-button :deep(svg) { margin-left: 6px; }
+  .options-toggle { display: inline-flex; }
+  .optional-row { display: none; grid-template-columns: 1fr; gap: 12px; padding-top: 2px; }
+  .optional-row.open { display: grid; }
+  .composer-hint { display: none; }
+  .composer-hint.hint-open { display: block; }
   .section-tools { width: 100%; margin-left: 0; }
   .search-box { flex: 1; width: auto; }
   .section-top { align-items: flex-start; }
@@ -976,19 +1160,17 @@ onUnmounted(() => {
   .toast { bottom: calc(82px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 520px) {
-  .composer { padding: 20px 16px 18px; }
-  .composer-intro { margin-bottom: 18px; }
-  .optional-row { grid-template-columns: 1fr; gap: 15px; }
-  .composer-form { gap: 15px; }
+  .page-heading h1 { font-size: 24px; }
+  .composer-form { gap: 10px; }
   .url-control input { font-size: 16px; }
-  .record-row { padding: 17px 15px 12px; }
+  .record-row { padding: 15px 14px 12px; }
   .record-head { align-items: center; }
   .record-metrics { grid-template-columns: 0.7fr 1fr 1.4fr; gap: 8px; }
   .filter-row { gap: 4px; }
   .filter-chip { padding-inline: 9px; }
   .group-filter { flex: 1 1 100%; margin-left: 0; }
   .group-filter select { flex: 1; max-width: none; min-height: 44px; font-size: 14px; }
-  .list-state { padding: 38px 18px 42px; }
+  .list-state { padding: 34px 16px 38px; }
   .dialog-actions { margin-top: 21px; }
   .confirm-dialog { padding: 24px 21px 20px; }
 }

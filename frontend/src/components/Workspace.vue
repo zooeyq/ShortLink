@@ -132,7 +132,7 @@ onUnmounted(() => window.removeEventListener('hashchange', syncFromHash))
 
     <header class="mobile-bar">
       <div class="mobile-brand">
-        <BrandMark :size="30" />
+        <BrandMark :size="28" />
         <span>ShortLink</span>
       </div>
       <button
@@ -262,7 +262,7 @@ onUnmounted(() => window.removeEventListener('hashchange', syncFromHash))
 .rail-logout:focus-visible { outline: 3px solid var(--lime-bright); outline-offset: 1px; }
 
 .workspace-stage { min-width: 0; min-height: 100dvh; margin-left: 242px; display: flex; flex-direction: column; }
-.workspace-main { flex: 1; min-width: 0; width: 100%; max-width: 1400px; margin-inline: auto; padding: 36px clamp(24px, 4.4vw, 64px) 56px; outline: none; }
+.workspace-main { flex: 1; min-width: 0; width: 100%; max-width: 1400px; margin-inline: auto; padding: 32px clamp(24px, 4.4vw, 64px) 52px; outline: none; }
 .workspace-alert { display: flex; align-items: flex-start; gap: 10px; margin: 24px clamp(24px, 4.4vw, 64px) -8px; padding: 12px 14px; color: #7e231c; font-size: 14px; line-height: 1.5; background: #fff1ee; border: 1px solid #f0c3ba; border-radius: 10px; }
 .workspace-alert :deep(svg) { flex: none; margin-top: 1px; }
 .mobile-bar { display: none; }
@@ -302,24 +302,24 @@ onUnmounted(() => window.removeEventListener('hashchange', syncFromHash))
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 60px;
-    padding: 0 20px;
+    height: 54px;
+    padding: 0 18px;
     color: var(--pine-950);
     background: var(--canvas);
     border-bottom: 1px solid var(--line-soft);
   }
-  .mobile-brand { display: flex; align-items: center; gap: 9px; font-size: 18px; font-weight: 720; letter-spacing: -0.025em; }
+  .mobile-brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 720; letter-spacing: -0.025em; }
   .mobile-logout { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; color: var(--ink-2); font: inherit; font-size: 13px; background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
   .mobile-logout:hover:not(:disabled) { background: var(--sage-soft); }
   .mobile-logout:disabled { opacity: 0.65; cursor: wait; }
   .workspace-stage { margin-left: 0; padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
-  .workspace-main { padding: 26px 24px 38px; }
-  .workspace-alert { margin: 18px 24px 0; }
+  .workspace-main { padding: 18px 20px 32px; }
+  .workspace-alert { margin: 14px 20px 0; }
 }
 
 @media (max-width: 560px) {
-  .workspace-main { padding: 23px 17px 36px; }
-  .workspace-alert { margin: 16px 17px 0; }
-  .mobile-bar { padding: 0 17px; }
+  .workspace-main { padding: 14px 16px 32px; }
+  .workspace-alert { margin: 12px 16px 0; }
+  .mobile-bar { padding: 0 16px; }
 }
 </style>
