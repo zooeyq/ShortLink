@@ -21,6 +21,10 @@ const localError = ref('')
 const urlInput = ref<HTMLTextAreaElement | null>(null)
 
 const lines = computed(() => text.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean))
+const selectedGroupTitle = computed(() => {
+  if (groupId.value === null) return '未分组'
+  return props.groups.find(group => group.id === groupId.value)?.name ?? '未分组'
+})
 
 function close() {
   if (!props.busy) {
@@ -98,7 +102,7 @@ onUnmounted(() => {
           <label for="batch-group">归入分组 <span>选填</span></label>
           <div class="select-control">
             <Icon name="folder" :size="17" />
-            <select id="batch-group" v-model="groupId">
+            <select id="batch-group" v-model="groupId" :title="selectedGroupTitle">
               <option :value="null">未分组</option>
               <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
             </select>
@@ -139,20 +143,20 @@ onUnmounted(() => {
 .batch-head h2 { margin: 2px 0 0; font-size: 21px; font-weight: 680; line-height: 1.3; letter-spacing: -0.025em; }
 .batch-head p { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.65; }
 .dialog-close { flex: none; width: 38px; height: 38px; margin: -4px -6px 0 0; border-color: transparent; background: transparent; }
-.batch-form { display: grid; gap: 17px; padding: 21px 26px 23px; }
-.field { display: grid; gap: 7px; min-width: 0; }
+.batch-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; min-width: 0; padding: 21px 26px 23px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
 .field label { color: var(--ink); font-size: 13px; font-weight: 630; }
 .field label span { margin-left: 5px; color: var(--muted); font-size: 12px; font-weight: 450; }
-.field textarea { width: 100%; min-height: 142px; padding: 12px 13px; resize: vertical; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.65; background: #fff; border: 1px solid #bdcbc4; border-radius: 10px; outline: none; }
+.field textarea { width: 100%; min-width: 0; min-height: 142px; padding: 12px 13px; resize: vertical; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.65; background: #fff; border: 1px solid #bdcbc4; border-radius: 10px; outline: none; }
 .field textarea:focus, .select-control:focus-within, .date-control:focus-within { border-color: var(--pine-700); box-shadow: 0 0 0 3px rgb(26 84 71 / 0.14); }
 .field textarea::placeholder { color: var(--placeholder); opacity: 1; }
 .field-count { color: var(--muted); font-size: 12px; line-height: 1.5; }
-.batch-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.select-control, .date-control { display: flex; align-items: center; min-height: 44px; color: var(--ink-2); background: #fff; border: 1px solid #c7d3cc; border-radius: 9px; transition: border-color 150ms ease, box-shadow 150ms ease; }
-.select-control { padding-left: 11px; gap: 7px; }
+.batch-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-width: 0; }
+.select-control, .date-control { display: flex; align-items: center; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; overflow: hidden; color: var(--ink-2); background: #fff; border: 1px solid #c7d3cc; border-radius: 9px; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.select-control { padding: 0 10px 0 11px; gap: 7px; }
 .select-control > svg { flex: none; pointer-events: none; }
-.select-control select { flex: 1; min-width: 0; height: 42px; padding: 0 3px; color: var(--ink); font: inherit; font-size: 14px; background: transparent; border: 0; outline: none; appearance: none; cursor: pointer; }
-.date-control input { width: 100%; min-height: 42px; padding: 0 11px; color: var(--ink); font: inherit; font-size: 13px; background: transparent; border: 0; outline: none; }
+.select-control select { flex: 1 1 0; width: 0; min-width: 0; max-width: 100%; height: 42px; padding: 0 3px; overflow: hidden; color: var(--ink); font: inherit; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; background: transparent; border: 0; outline: none; appearance: none; cursor: pointer; }
+.date-control input { width: 100%; min-width: 0; min-height: 42px; padding: 0 11px; color: var(--ink); font: inherit; font-size: 13px; background: transparent; border: 0; outline: none; }
 .batch-hint { margin: -3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .batch-error { display: flex; align-items: flex-start; gap: 8px; margin: -4px 0 0; color: #8a2a20; font-size: 13px; line-height: 1.55; }
 .batch-error :deep(svg) { flex: none; margin-top: 1px; }
@@ -167,7 +171,7 @@ onUnmounted(() => {
 @media (max-width: 600px) {
   .batch-head { padding: 20px 18px 16px; }
   .batch-form { padding: 18px; }
-  .batch-options { grid-template-columns: 1fr; }
+  .batch-options { grid-template-columns: minmax(0, 1fr); }
   .field textarea { font-size: 16px; }
   .select-control, .date-control, .date-control input { min-height: 46px; }
   .select-control select { height: 44px; }

@@ -15,7 +15,7 @@
   --ink: #14241f;
   --ink-2: #334a43;
   --muted: #596d64;
-  --placeholder: #6c7f76;
+  --placeholder: #5e7269;
   --line: #d8e0d5;
   --line-soft: #e7ede5;
   --danger: #a83026;
@@ -70,7 +70,8 @@ button:disabled { cursor: not-allowed; }
 
 input { caret-color: var(--pine-700); }
 
-input::placeholder { color: var(--placeholder); opacity: 1; }
+input::placeholder,
+textarea::placeholder { color: var(--placeholder); opacity: 1; }
 
 a { color: var(--pine-800); text-decoration: none; }
 
@@ -290,7 +291,7 @@ img { max-width: 100%; }
 
 .state-icon-error { color: #8f2f22; background: #fff0ea; border-color: #f0cabc; }
 
-.list-state h3 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 660; line-height: 1.4; letter-spacing: -0.02em; }
+.list-state h3 { max-width: 100%; margin: 0; color: var(--ink); font-size: 18px; font-weight: 660; line-height: 1.4; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .list-state p { max-width: 380px; margin: 8px 0 21px; color: var(--ink-2); font-size: 14px; line-height: 1.7; }
 
 .sr-only {
