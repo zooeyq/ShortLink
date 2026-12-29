@@ -4,6 +4,7 @@ export type LocalDateTime = string
 /** POST /api/links，创建人由登录会话确定。 */
 export interface CreateLinkRequest {
   originalUrl: string
+  remark?: string | null
   /** 省略或传 null 表示永久有效。 */
   expiresAt?: LocalDateTime | null
   /** 省略或传 null 表示由服务端自动生成。 */
@@ -16,6 +17,7 @@ export interface CreateLinkRequest {
 export interface CreateLinkResponse {
   id: number
   originalUrl: string
+  remark: string | null
   shortCode: string
   /** 可直接复制或访问的完整短链接。 */
   shortUrl: string

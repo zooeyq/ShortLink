@@ -23,7 +23,8 @@ function parseCreated(value: unknown): CreateLinkResponse {
     throw new Error('短链接数据格式不正确')
   }
   const { id, shortCode, shortUrl, originalUrl, expiresAt, groupId } = value
-  return { id, shortCode, shortUrl, originalUrl, expiresAt, groupId }
+  const remark = typeof value.remark === 'string' ? value.remark : null
+  return { id, shortCode, shortUrl, originalUrl, expiresAt, groupId, remark }
 }
 
 export function parseShortLink(value: unknown): ShortLink {
@@ -50,10 +51,16 @@ export async function getLinks(signal?: AbortSignal): Promise<ShortLink[]> {
 }
 
 export async function createLink(
-  { originalUrl, expiresAt = null, customCode = null, groupId = null }: CreateLinkRequest,
+  { originalUrl, remark, expiresAt = null, customCode = null, groupId = null }: CreateLinkRequest,
   signal?: AbortSignal,
 ): Promise<CreateLinkResponse> {
-  return parseCreated(await request.post('/links', { originalUrl, expiresAt, customCode, groupId }, signal))
+  return parseCreated(await request.post('/links', { originalUrl, remark, expiresAt, customCode, groupId }, signal))
+}
+
+export async function updateLinkRemark(
+  id: number, remark: string | null, signal?: AbortSignal,
+): Promise<ShortLink> {
+  return parseShortLink(await request.patch(`/links/${id}/remark`, { remark }, signal))
 }
 
 export async function createLinks(links: CreateLinkRequest[], signal?: AbortSignal): Promise<BatchCreateResponse> {

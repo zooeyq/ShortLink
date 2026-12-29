@@ -2,6 +2,7 @@
 import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { useLinks, type StatusFilter } from '../hooks/useLinks'
 import type { CreateLinkRequest, LinkStatus, ShortLink } from '../types/link'
+import { MAX_REMARK_LENGTH, remarkLength } from '../utils/link-remark'
 import {
   formatCount, formatDate, formatDateTime, formatRelativeTime, getLinkStatus, statusLabels,
 } from '../utils/link-format'
@@ -13,7 +14,8 @@ const emit = defineEmits<{ analytics: [id: number]; expired: [] }>()
 
 const {
   links, groups, visibleLinks, groupScopedLinks, groupFilterId, createGroupId, activeGroup,
-  query, originalUrl, customCode, expiresAt, createdLink, batchResult,
+  query, originalUrl, remark, customCode, expiresAt, createdLink, batchResult,
+  remarkSaving, remarkError, saveRemark,
   loading, creating, creatingBatch, batchError, updating, moving, deleting, listError, formError, notice, noticeTone,
   statusFilter, statusCounts, now,
   reload, create, createBatch, toggle, move, remove, notify, groupName, clearFeedback,
@@ -21,6 +23,27 @@ const {
 } = useLinks(() => emit('expired'), props.initialGroupId ?? null)
 
 const urlInput = ref<HTMLInputElement | null>(null)
+const remarkDialog = ref<HTMLDialogElement | null>(null)
+const linkToRemark = ref<ShortLink | null>(null)
+const remarkDraft = ref('')
+
+async function openRemark(link: ShortLink) {
+  linkToRemark.value = link
+  remarkDraft.value = link.remark ?? ''
+  remarkError.value = ''
+  await nextTick()
+  remarkDialog.value?.showModal()
+}
+
+async function submitRemark() {
+  if (linkToRemark.value && await saveRemark(linkToRemark.value, remarkDraft.value)) {
+    remarkDialog.value?.close()
+    await nextTick()
+    if (document.activeElement === document.body) {
+      document.getElementById('link-search')?.focus()
+    }
+  }
+}
 const deleteDialog = ref<HTMLDialogElement | null>(null)
 const moveDialog = ref<HTMLDialogElement | null>(null)
 const linkToDelete = ref<ShortLink | null>(null)
@@ -233,6 +256,17 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <div class="field create-remark-field">
+            <label for="create-remark">备注（选填）</label>
+            <div class="control">
+              <input id="create-remark" v-model="remark" name="remark" type="text"
+                :disabled="creating" placeholder="例如：微信公众号推广活动"
+                aria-describedby="create-remark-limit" @input="clearFeedback">
+            </div>
+            <small id="create-remark-limit" :class="{ 'remark-limit-error': remarkLength(remark) > MAX_REMARK_LENGTH }">
+              {{ remarkLength(remark) }} / {{ MAX_REMARK_LENGTH }} 字符
+            </small>
+          </div>
           <button class="primary-button create-button" type="submit" :disabled="creating">
             <span v-if="creating" class="spinner" aria-hidden="true"></span>
             <span>{{ creating ? '正在生成…' : '生成短链' }}</span>
@@ -372,7 +406,7 @@ onUnmounted(() => {
         <div class="section-tools">
           <label class="search-box">
             <Icon name="search" :size="18" />
-            <input v-model="query" type="search" placeholder="搜索短码、短链或原网址" aria-label="搜索短链接"
+            <input id="link-search" v-model="query" type="search" placeholder="搜索备注、短链或原网址" aria-label="搜索短链接"
               autocomplete="off">
             <button v-if="query" class="search-clear" type="button" aria-label="清空搜索" title="清空搜索"
               @click="clearSearch">
@@ -462,7 +496,7 @@ onUnmounted(() => {
               <thead>
                 <tr>
                   <th scope="col">短链接</th>
-                  <th scope="col">原网址</th>
+                  <th scope="col">备注 / 原网址</th>
                   <th scope="col">状态</th>
                   <th scope="col" class="visits-col">点击</th>
                   <th scope="col">最近访问</th>
@@ -485,8 +519,17 @@ onUnmounted(() => {
                     </a>
                   </td>
                   <td class="cell-original">
+                    <button v-if="link.remark" class="text-button remark-trigger" type="button"
+                      :title="link.remark" :aria-label="`查看或编辑备注：${link.remark}`"
+                      :disabled="updating.has(link.id) || moving.has(link.id) || deleting.has(link.id)"
+                      @click="openRemark(link)">
+                      <span>{{ link.remark }}</span><Icon name="edit" :size="14" />
+                    </button>
                     <a class="original-link" :href="link.originalUrl" :title="link.originalUrl" target="_blank"
                       rel="noopener noreferrer">{{ displayOriginalUrl(link) }}</a>
+                    <button v-if="!link.remark" class="text-button remark-add" type="button"
+                      :disabled="updating.has(link.id) || moving.has(link.id) || deleting.has(link.id)"
+                      @click="openRemark(link)">添加备注</button>
                     <span class="row-group" :title="groupName(link.groupId)">
                       <Icon name="folder" :size="12" />
                       <span class="group-name-text">{{ groupName(link.groupId) }}</span>
@@ -560,6 +603,12 @@ onUnmounted(() => {
                 class="record-row"
                 :class="`row-${getLinkStatus(link, now)}`"
               >
+                <button v-if="link.remark" class="text-button remark-trigger" type="button"
+                  :title="link.remark" :aria-label="`查看或编辑备注：${link.remark}`"
+                  :disabled="updating.has(link.id) || moving.has(link.id) || deleting.has(link.id)"
+                  @click="openRemark(link)">
+                  <span>{{ link.remark }}</span><Icon name="edit" :size="14" />
+                </button>
                 <div class="record-head">
                   <a class="record-short" :href="link.shortUrl" :title="`打开 ${link.shortUrl}`" target="_blank"
                     rel="noopener noreferrer">
@@ -572,6 +621,9 @@ onUnmounted(() => {
                   </span>
                 </div>
                 <p class="record-original" :title="link.originalUrl">{{ displayOriginalUrl(link) }}</p>
+                <button v-if="!link.remark" class="text-button remark-add" type="button"
+                  :disabled="updating.has(link.id) || moving.has(link.id) || deleting.has(link.id)"
+                  @click="openRemark(link)">添加备注</button>
                 <span class="record-group" :title="groupName(link.groupId)">
                   <Icon name="folder" :size="13" />
                   <span class="group-name-text">{{ groupName(link.groupId) }}</span>
@@ -659,6 +711,29 @@ onUnmounted(() => {
         <span>{{ notice }}</span>
       </div>
     </Transition>
+
+    <dialog ref="remarkDialog" class="confirm-dialog" aria-labelledby="remark-title"
+      @close="linkToRemark = null" @cancel="remarkSaving && $event.preventDefault()">
+      <form v-if="linkToRemark" class="remark-form" @submit.prevent="submitRemark">
+        <h2 id="remark-title">{{ linkToRemark.remark ? '编辑备注' : '添加备注' }}</h2>
+        <p>短码 {{ linkToRemark.shortCode }}</p>
+        <label for="edit-remark">备注（选填）</label>
+        <textarea id="edit-remark" v-model="remarkDraft" rows="4" autofocus :disabled="remarkSaving"
+          aria-describedby="edit-remark-limit" @input="remarkError = ''"></textarea>
+        <small id="edit-remark-limit" :class="{ 'remark-limit-error': remarkLength(remarkDraft) > MAX_REMARK_LENGTH }">
+          {{ remarkLength(remarkDraft) }} / {{ MAX_REMARK_LENGTH }} 字符 · 留空后保存即可清空
+        </small>
+        <p v-if="remarkError" class="remark-limit-error" role="alert">{{ remarkError }}</p>
+        <div class="dialog-actions">
+          <button class="secondary-button" type="button" :disabled="remarkSaving"
+            @click="remarkDialog?.close()">取消</button>
+          <button class="primary-button" type="submit"
+            :disabled="remarkSaving || remarkLength(remarkDraft) > MAX_REMARK_LENGTH">
+            {{ remarkSaving ? '正在保存…' : '保存备注' }}
+          </button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog
       ref="deleteDialog"
@@ -751,6 +826,60 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.remark-trigger.text-button,
+.remark-add.text-button {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  justify-self: start;
+  text-align: left;
+}
+.remark-trigger.text-button {
+  color: var(--ink);
+  gap: 6px;
+  font-weight: 700;
+}
+.remark-trigger > svg {
+  flex: none;
+  color: var(--muted);
+}
+.remark-trigger > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.create-remark-field {
+  grid-column: 1;
+}
+@media (min-width: 761px) {
+  .composer-primary-row > .create-button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+.remark-form {
+  display: grid;
+  gap: 8px;
+}
+.remark-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.remark-form .remark-limit-error,
+.remark-limit-error {
+  color: var(--danger, #a22823);
+}
 .links-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
 .page-heading h1 { margin: 0; font-size: clamp(28px, 3.2vw, 34px); font-weight: 680; line-height: 1.18; letter-spacing: -0.04em; color: var(--ink); }
 .page-heading p { margin: 6px 0 0; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
